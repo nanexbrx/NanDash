@@ -32,12 +32,12 @@ def rush(t,d,g,lo,hi,peak,pan=0,w=.3):
     x=tt(d); n=rnd.standard_normal(len(x)); u=x/d; e=np.where(u<peak,(u/peak)**2,((1-u)/(1-peak))**1.5)
     add(fade((band(n,lo,hi)*(1-u)+band(n,lo*2,hi*2)*u)*e),t,g,w,pan)
 
-# Sopan: tidak ada raungan, klakson, atau nada tinggi yang terdengar sampai luar mobil saat pintu masih terbuka.
+# Sopan: tidak ada raungan, klakson, atau nada tinggi, jadi boleh terdengar jelas di kabin tanpa menarik perhatian di luar.
 click(.14,.08,1100,.15)                                                              # sakelar lampu
 engine([(0,850),(.22,1500),(.55,1150),(1.00,1900),(1.25,1350),(1.50,900)],
        [(0,0),(.16,.8),(.50,.55),(1.00,.9),(1.25,.5),(1.50,0)],.26,.34,(.4,-.05))     # mesin langsam, maju pelan
 rush(.75,1.0,.06,300,800,.55,(.6,0))
-door(1.655,.10)
+door(1.655,.078)
 click(1.80,.06,900,-.25,.016); click(1.95,.06,900,.25,.016)                          # dua kedip lampu: tik, tik
 rush(2.06,.60,.06,300,850,.4,(-.3,.7))
 for s in (-1,1): rush(2.95,.80,.08,300,850,.7,(s*.1,s))                             # masuk ke kabin
@@ -50,7 +50,7 @@ o=np.stack([band(x,95,9000,4) for x in o]); o[:,-R//2:]*=np.linspace(1,0,R//2)
 B=R//20
 def level(x): p=(x[:,:N//B*B].reshape(2,-1,B)**2).mean((0,2))+1e-9; return 10*np.log10(p[p>p[p>1e-6].mean()/10].mean())
 # Tanpa pembatas puncak: cukup dikecilkan, jadi bentuk gelombangnya utuh.
-o*=min(10**((-28-level(o))/20),10**(-15/20)/np.abs(o).max())
+o*=min(10**((-18-level(o))/20),10**(-6/20)/np.abs(o).max())
 d=(o.T*32767).astype('<i2').tobytes()
 w=wave.open('intro.wav','wb'); w.setnchannels(2); w.setsampwidth(2); w.setframerate(R); w.writeframes(d); w.close()
 open('../../assets/intro.pcm','wb').write(d)
@@ -58,4 +58,4 @@ def info(f):
     v=wave.open(f); r=v.getframerate(); x=np.frombuffer(v.readframes(v.getnframes()),'<i2').reshape(-1,2).mean(1)/32768; S=np.abs(np.fft.rfft(x))**2; q=np.fft.rfftfreq(len(x),1/r); e=S.sum()/len(x)**2*2
     low=band(x,1,120); return ' '.join('%s %.1f%%'%(n,100*S[(q>=a)&(q<c)].sum()/S.sum()) for n,a,c in(('<90',0,90),('90-250',90,250),('250-1k',250,1000),('1-4k',1000,4000),('>4k',4000,24000)))+' | rata %.1f dB, puncak %.1f dB, puncak bas %.1f dB'%(10*np.log10((x**2).mean()),20*np.log10(np.abs(x).max()),20*np.log10(np.abs(low).max()))
 print('per 0,1 dtk:',' '.join('%.2f'%z for z in np.sqrt((o[:,:N//4800*4800].reshape(2,-1,4800)**2).mean((0,2)))))
-print('jazz:  ',info('intro.wav')); print('garang:',info('intro-garang.wav')); print('lama 1.2.0:',info('intro-lama.wav'))
+print('jazz:  ',info('intro.wav')); print('garang:',info('intro-garang.wav')); print('pelan:',info('intro-pelan.wav'))

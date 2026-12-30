@@ -4,6 +4,7 @@ import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
+import android.graphics.HardwareRenderer;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
@@ -12,6 +13,7 @@ import android.graphics.PorterDuff;
 import android.graphics.PorterDuffXfermode;
 import android.graphics.Rect;
 import android.graphics.RectF;
+import android.graphics.RenderNode;
 import android.graphics.Shader;
 import android.media.AudioAttributes;
 import android.media.AudioFormat;
@@ -20,7 +22,6 @@ import android.media.AudioTrack;
 import android.os.Process;
 import android.os.SystemClock;
 import android.util.Log;
-import android.view.Surface;
 import android.view.SurfaceHolder;
 import android.view.SurfaceView;
 
@@ -31,7 +32,7 @@ import java.io.InputStream;
 /**
  * Pembuka setelah mobil menyala: lampu depan menyala, mobil parkir miring di antara dua garis menjadi N, lalu kamera
  * masuk lewat kaca depan ke Home. Salinan dari pratinjau/intro-nandash/intro.js; ubah dan lihat dulu di sana.
- * Digambar di thread sendiri, karena Home sedang dibangun di thread utama pada saat yang sama. Butuh Android 8.
+ * Digambar di thread sendiri, karena Home sedang dibangun di thread utama pada saat yang sama. Butuh Android 10.
  */
 final class Intro extends SurfaceView implements SurfaceHolder.Callback, Runnable {
     interface Events {
@@ -111,7 +112,7 @@ final class Intro extends SurfaceView implements SurfaceHolder.Callback, Runnabl
     @Override public void surfaceDestroyed(SurfaceHolder h) {
         running = false;
         try {
-            thread.join(500);
+            thread.join(2000);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
@@ -121,7 +122,14 @@ final class Intro extends SurfaceView implements SurfaceHolder.Callback, Runnabl
         Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_DISPLAY);
         Track audio = gain > 0 ? Track.open(getContext()) : null;
         if (audio != null) audio.volume(gain);
-        Surface surface = getHolder().getSurface();
+        // Perendernya milik sendiri, bukan lockHardwareCanvas: hanya dengan destroy() bisa dipastikan gambar terakhir sudah
+        // selesai di GPU sebelum permukaannya dibuang. Tanpa itu aplikasi crash di headunit (EGL_BAD_ALLOC).
+        HardwareRenderer renderer = new HardwareRenderer();
+        RenderNode node = new RenderNode("intro");
+        node.setPosition(0, 0, getWidth(), getHeight());
+        renderer.setOpaque(false);
+        renderer.setContentRoot(node);
+        renderer.setSurface(getHolder().getSurface());
         long first = 0, last = 0, slowest = 0, ready = 0;
         int frames = 0, late = 0;
         // Detik cerita, dan selisih terjauh antara gambar dan suara.
@@ -167,13 +175,16 @@ final class Intro extends SurfaceView implements SurfaceHolder.Callback, Runnabl
                     if (skipped) length = EXIT_SKIPPED;
                 }
                 float e = leftAt < 0 ? 0 : seg(t, leftAt, leftAt + length);
-                Canvas c = surface.lockHardwareCanvas();
+                Canvas c = node.beginRecording();
                 try {
                     c.drawColor(0, PorterDuff.Mode.CLEAR);
                     if (e < 1) draw(c, leftAt < 0 ? t : leftAt, e);
                 } finally {
-                    surface.unlockCanvasAndPost(c);
+                    node.endRecording();
                 }
+                int result = renderer.createRenderRequest().syncAndDraw();
+                if ((result & (HardwareRenderer.SYNC_LOST_SURFACE_REWARD_IF_FOUND | HardwareRenderer.SYNC_CONTEXT_IS_STOPPED)) != 0) break;
+                if ((result & HardwareRenderer.SYNC_FRAME_DROPPED) != 0) SystemClock.sleep(4);
                 if (audio != null) audio.drawn = t;
                 if (frames++ == 0) post(events::introShown);
                 if (skipped && audio != null) audio.volume(gain * (1 - e));
@@ -185,6 +196,10 @@ final class Intro extends SurfaceView implements SurfaceHolder.Callback, Runnabl
         } catch (RuntimeException gone) {
             // Permukaannya hilang di tengah gambar; Home sudah ada di belakangnya.
             Log.w("GoldenDash", "intro berhenti", gone);
+        } finally {
+            // Menunggu gambar yang masih dikerjakan; surfaceDestroyed menunggu thread ini.
+            renderer.destroy();
+            node.discardDisplayList();
         }
         Log.i("GoldenDash", "intro: siap setelah " + ready + " ms, " + frames + " gambar, " + late + " terlambat, paling lama " + slowest + " ms"
                 + (audio != null ? ", selisih suara " + Math.round(apart * 1000) + " ms, jeda suara " + audio.delayMs + " ms" : "")

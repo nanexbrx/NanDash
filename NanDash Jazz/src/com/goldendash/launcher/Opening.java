@@ -125,7 +125,7 @@ final class Opening {
 
     /** Dari Settings. */
     void replay() {
-        if (intro != null || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
+        if (intro != null || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return;
         cuts = 2;
         show(false);
     }
@@ -189,7 +189,7 @@ final class Opening {
     // --- Menampilkan ---
 
     private boolean allowed() {
-        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && Ui.intro(act) && Health.level == Health.FULL;
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && Ui.intro(act) && Health.level == Health.FULL;
     }
 
     private void expect(long forMs, boolean boot) {

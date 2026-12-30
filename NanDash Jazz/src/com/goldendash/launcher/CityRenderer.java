@@ -44,7 +44,7 @@ final class CityRenderer {
 
     /** Keadaan satu gambar; posisi dalam meter relatif terhadap pusat mesh. */
     static final class Frame {
-        /** 0 = kamera biasa, 1 = kamera tinggi. */
+        /** 0 = kamera biasa, 1 = kamera sedikit naik. */
         float rise;
         float x, z, heading, time;
         boolean gps, flat, night;
@@ -235,18 +235,18 @@ final class CityRenderer {
 
     // --- Satu gambar ---
 
-    /** Kamera biasanya sedikit ke kiri; saat tinggi tepat di atas jalan supaya atap di tepi jalan tidak menutupi mobil. */
+    /** Kamera sedikit ke kiri mobil; saat naik tepat di atas jalan supaya atap di tepi jalan tidak menutupinya. */
     static float side(float rise) {
         return 2.2f * (1 - rise);
     }
 
-    /** Jarak dan tinggi kamera; rise 0 = biasa, 1 = hampir dari atas, dipakai saat gedung menutupi mobil. */
+    /** Jarak dan tinggi kamera di belakang mobil; rise 1 = sedikit lebih tinggi dan dekat, tapi jalan di depan tetap terlihat. */
     static float back(float rise) {
-        return 28 - 20 * rise;
+        return 28 - 7 * rise;
     }
 
     static float height(float rise) {
-        return 13.4f + 28 * rise;
+        return 13.4f + 7 * rise;
     }
 
     void draw(Frame f, int w, int h) {
@@ -278,7 +278,7 @@ final class CityRenderer {
             tmp[11] = -1;
             tmp[14] = -2 * far * near / (far - near);
             if (f.gps) {
-                float back = back(f.rise), side = side(f.rise), to = 14 - 10 * f.rise;
+                float back = back(f.rise), side = side(f.rise), to = 16;
                 ex = px - fx * back - sx * side;
                 ey = height(f.rise);
                 ez = pz - fz * back - sz * side;

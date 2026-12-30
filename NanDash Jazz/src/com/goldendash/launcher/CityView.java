@@ -59,7 +59,7 @@ final class CityView extends TextureView implements TextureView.SurfaceTextureLi
     private float head = Float.NaN;
     private int slow, frames;
     private float rise;
-    private long looked, free;
+    private long looked, hidden, clear;
 
     CityView(Context c, boolean flat, Fail f) {
         super(c);
@@ -291,33 +291,25 @@ final class CityView extends TextureView implements TextureView.SurfaceTextureLi
         return moving;
     }
 
-    /** Di jalan sempit kamera naik sampai mobilnya tidak tertutup gedung, lalu turun lagi setelah lega. */
+    /** Tertutup gedung sebentar dibiarkan, itu bagian dari kesan 3D. Kalau lama, kamera naik sedikit sampai lega lagi. */
     private void rise(CityMesh m, CityRenderer.Frame f, long now) {
         if (now - looked >= 250) {
             looked = now;
-            float need = 0;
-            while (need < 1 && covered(m, f, need)) need = Math.min(1, need + 0.2f);
-            if (need >= rise) {
-                rise = need;
-                free = now;
-            } else if (now - free > 2000) {
-                rise = need;
+            if (!covered(m, f, 0)) {
+                clear = now;
+                if (now - hidden > 2000) rise = 0;
+            } else {
+                hidden = now;
+                if (now - clear > 1500) rise = 1;
             }
         }
-        f.rise += (rise - f.rise) * 0.07f;
+        f.rise += (rise - f.rise) * 0.05f;
     }
 
-    /** Diperiksa di posisi sekarang dan sedikit di depan, supaya kameranya naik sebelum tertutup. */
     private static boolean covered(CityMesh m, CityRenderer.Frame f, float rise) {
         float fx = (float) Math.sin(f.heading), fz = (float) -Math.cos(f.heading), sx = -fz, sz = fx;
-        float back = CityRenderer.back(rise), off = CityRenderer.side(rise), y = CityRenderer.height(rise);
-        for (int go = 0; go <= 12; go += 12) {
-            float x = f.x + fx * go, z = f.z + fz * go, ex = x - fx * back - sx * off, ez = z - fz * back - sz * off;
-            for (int side = -1; side <= 1; side++) {
-                if (m.blocked(ex, y, ez, x + sx * 1.8f * side, 1.5f, z + sz * 1.8f * side)) return true;
-            }
-        }
-        return false;
+        float back = CityRenderer.back(rise), off = CityRenderer.side(rise);
+        return m.blocked(f.x - fx * back - sx * off, CityRenderer.height(rise), f.z - fz * back - sz * off, f.x, 1.5f, f.z);
     }
 
     /** Jalur dimulai dari mobil: titik yang sudah dilewati dibuang. */
