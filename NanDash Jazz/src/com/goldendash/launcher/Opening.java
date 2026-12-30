@@ -222,10 +222,10 @@ final class Opening {
 
     /**
      * Volume sering tertinggal tinggi dari perjalanan sebelumnya, padahal pintu masih terbuka saat mobil dinyalakan.
-     * Di atas 35% intro dikecilkan sekitar 1,5 dB tiap langkah knob, jadi kerasnya kira-kira tetap.
+     * Di atas 50% intro dikecilkan sekitar 1,5 dB tiap langkah knob, jadi kerasnya kira-kira tetap.
      */
     static float gain(float volume) {
-        return (float) Math.pow(10, -60 * Math.max(0, volume - 0.35f) / 20);
+        return (float) Math.pow(10, -60 * Math.max(0, volume - 0.5f) / 20);
     }
 
     private void show(boolean boot) {
