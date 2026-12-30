@@ -1,0 +1,80 @@
+name: APK
+on:
+  push:
+    branches: [main]
+    paths:
+      - "NanDash Jazz/src/**"
+      - "NanDash Jazz/res/**"
+      - "NanDash Jazz/assets/**"
+      - "NanDash Jazz/suara/**"
+      - "NanDash Jazz/AndroidManifest.xml"
+      - "NanDash Jazz/build.sh"
+      - ".github/workflows/apk.yml"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: apk
+  cancel-in-progress: true
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: NanDash Jazz
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21" }
+
+      - name: Android SDK 35
+        run: |
+          [ -d "$ANDROID_HOME/build-tools/35.0.0" ] && [ -d "$ANDROID_HOME/platforms/android-35" ] && exit 0
+          (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0" "platforms;android-35"
+
+      # Kunci yang sama dengan APK di head unit. Kunci lain membuat APK yang tidak bisa memperbarui aplikasinya.
+      - name: Kunci tanda tangan
+        id: key
+        env:
+          KEYSTORE: ${{ secrets.NANDASH_KEYSTORE_BASE64 }}
+          PASS: ${{ secrets.NANDASH_KEYSTORE_PASS }}
+        run: |
+          if [ -n "$KEYSTORE" ] && [ -n "$PASS" ]; then
+            umask 077
+            printf '%s' "$KEYSTORE" | base64 -di > goldendash.keystore
+            printf '%s' "$PASS" | tr -d '\r\n' > .keystore-pass
+            echo "real=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "real=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Secret NANDASH_KEYSTORE_BASE64 dan NANDASH_KEYSTORE_PASS belum diisi. APK hanya dibangun untuk uji dan tidak dirilis."
+          fi
+
+      - name: Build
+        run: |
+          export BT="$ANDROID_HOME/build-tools/35.0.0" JAR="$ANDROID_HOME/platforms/android-35/android.jar"
+          bash build.sh
+          echo "VERSION=$("$BT/aapt2" dump badging build/goldendash.apk | sed -n "s/^package:.* versionName='\([^']*\)'.*/\1/p")" >> "$GITHUB_ENV"
+
+      - name: Cocokkan tanda tangan
+        if: steps.key.outputs.real == 'true'
+        run: |
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs build/goldendash.apk | grep -q 'SHA-256 digest: 8d801a20550db2a8a2be10bf182e9dc21374ae53ac5a31e6962bf1feba5c8f3b$' \
+            || { echo "::error::Kunci di secret bukan kunci APK yang terpasang di head unit."; exit 1; }
+
+      - name: Rilis
+        if: steps.key.outputs.real == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v$VERSION"
+          cp build/goldendash.apk "build/NanDash-$VERSION.apk"
+          # Nama kedua tidak pernah berubah, jadi satu tautan selalu memberi yang terbaru.
+          cp build/goldendash.apk build/NanDash.apk
+          gh release view "$tag" >/dev/null 2>&1 \
+            || gh release create "$tag" --target "$GITHUB_SHA" --title "NanDash $VERSION" --notes "Unduh NanDash.apk, lalu pasang di head unit."
+          gh release upload "$tag" "build/NanDash-$VERSION.apk" build/NanDash.apk --clobber
+
+      - name: Hapus kunci
+        if: always()
+        run: rm -f goldendash.keystore .keystore-pass

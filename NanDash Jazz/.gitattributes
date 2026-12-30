@@ -1,0 +1,6 @@
+* text=auto eol=lf
+*.apk binary
+*.pcm binary
+*.pbf binary
+*.onnx binary
+*.wav binary

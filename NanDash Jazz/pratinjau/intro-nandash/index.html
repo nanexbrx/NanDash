@@ -1,0 +1,7 @@
+<!doctype html><meta charset=utf-8><title>Intro NanDash</title><style>body{margin:0;background:#000}canvas{width:100vw;display:block}</style><canvas width=1280 height=720></canvas><audio src=intro.wav></audio><script src=intro.js></script><script>
+const cv=document.querySelector('canvas'),c=cv.getContext('2d'),load=s=>new Promise(r=>{const i=new Image;i.onload=()=>r(i);i.onerror=()=>r(null);i.src=s});
+(async()=>{const at=await load('nandash.png'),home=await load('home.png'),f=t=>draw(c,Math.min(t,OUT),c01((t-OUT)/EXIT),at,home);
+const q=location.hash.slice(1);
+if(q){const T=q.split(','),n=3,w=426,h=240;const o=document.createElement('canvas');o.width=n*w;o.height=Math.ceil(T.length/n)*h;const d=o.getContext('2d');T.forEach((t,i)=>{f(+t);d.drawImage(cv,i%n*w,(i/n|0)*h,w-4,h-4);d.fillStyle='#fff';d.font='14px sans-serif';d.fillText(t,i%n*w+8,(i/n|0)*h+18)});cv.replaceWith(o);return}
+let s=performance.now();const a=document.querySelector('audio');onclick=()=>{s=performance.now();a.currentTime=0;a.play()};(function g(){f((performance.now()-s)/1000);requestAnimationFrame(g)})()})();
+</script>

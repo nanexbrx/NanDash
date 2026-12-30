@@ -1,0 +1,309 @@
+package com.goldendash.launcher;
+
+import android.app.Activity;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.SharedPreferences;
+import android.media.AudioManager;
+import android.os.Build;
+import android.os.Handler;
+import android.os.PowerManager;
+import android.os.SystemClock;
+import android.provider.Settings;
+import android.util.Log;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
+
+/**
+ * Kapan intro tampil: saat headunit booting, dan saat bangun dari tidur karena mobil dinyalakan lagi.
+ * Mematikan layar sebentar lewat tombol bukan tidur. Apa pun yang gagal, Home tidak boleh tetap tertutup.
+ */
+final class Opening {
+    /** Siaran firmware NWD saat ACC dimatikan dan dinyalakan; dipakai juga oleh aplikasi Bluetooth bawaannya. */
+    private static final String SLEEP = "com.nwd.ACTION_OS_SLEEP", WAKE = "com.nwd.ACTION_OS_WAKE_UP";
+    /** Batas menunggu giliran tampil setelah booting dan setelah bangun; layar bawaan HU bisa muncul dulu. */
+    private static final long AFTER_BOOT = 30_000, AFTER_WAKE = 6000;
+    /** Booting lebih lama dari ini berarti aplikasinya yang baru dipasang atau dibuka ulang. */
+    private static final long BOOT_WITHIN = 5 * 60_000L;
+    /** Tidur sungguhan minimal selama ini; layar mati selama ini sambil diam juga dianggap mobil ditinggal. */
+    private static final long SLEPT = 5000, PARKED = 10 * 60_000L;
+    private static final int MOVING_KMH = 5;
+
+    private final Activity act;
+    private final FrameLayout root;
+    private final Handler h;
+    private final SharedPreferences prefs;
+    private Intro intro;
+    /** Gelap sampai gambar pertama siap, supaya Home tidak berkedip dulu. */
+    private View curtain;
+    /** Batas akhir intro boleh mulai; 0 = tidak ada yang ditunggu. */
+    private long until;
+    /** Saat layar mati: jam sejak booting, dan lama tidur HU sampai saat itu; 0 = layar menyala. */
+    private long offAt, offSlept;
+    private boolean signal, dark, booted, front, begun;
+    /** Kapan intro terakhir ditunggu dan mulai: sinyal bangun yang menyusul tidak boleh memutarnya dua kali. */
+    private long lastDue = -60_000, begunAt;
+    private int cuts;
+
+    private final Runnable late = this::end;
+    /** Cadangan bila siaran layar menyala tidak pernah datang. Berhenti sendiri selama HU tidur. */
+    private final Runnable check = new Runnable() {
+        @Override public void run() {
+            if (offAt == 0 || !dark) return;
+            if (awake()) woke();
+            else h.postDelayed(this, 2000);
+        }
+    };
+
+    private final BroadcastReceiver power = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) {
+            String a = i.getAction();
+            if (Intent.ACTION_SCREEN_OFF.equals(a)) off();
+            else if (SLEEP.equals(a)) mark();
+            else if (WAKE.equals(a)) {
+                mark();
+                if (awake()) woke();
+            } else if (Intent.ACTION_SCREEN_ON.equals(a)) woke();
+        }
+    };
+
+    Opening(Activity act, FrameLayout root, Handler h) {
+        this.act = act;
+        this.root = root;
+        this.h = h;
+        prefs = act.getSharedPreferences("ui", Context.MODE_PRIVATE);
+        IntentFilter f = new IntentFilter(Intent.ACTION_SCREEN_OFF);
+        f.addAction(Intent.ACTION_SCREEN_ON);
+        f.addAction(SLEEP);
+        f.addAction(WAKE);
+        act.registerReceiver(power, f);
+        int boot = Settings.Global.getInt(act.getContentResolver(), Settings.Global.BOOT_COUNT, 0);
+        if (boot != prefs.getInt("introBoot", -1)) {
+            prefs.edit().putInt("introBoot", boot).remove("introOff").apply();
+            if (SystemClock.elapsedRealtime() < BOOT_WITHIN) expect(AFTER_BOOT, true);
+        } else if (prefs.getLong("introOff", 0) > 0) {
+            // Aplikasi sempat ditutup sistem selagi HU tidur.
+            offAt = prefs.getLong("introOff", 0);
+            offSlept = prefs.getLong("introSlept", 0);
+            signal = prefs.getBoolean("introSignal", false);
+            if (awake()) woke();
+        }
+    }
+
+    void close() {
+        act.unregisterReceiver(power);
+        h.removeCallbacks(check);
+        end();
+    }
+
+    void resume() {
+        front = true;
+        if (dark && awake()) woke();
+        play();
+    }
+
+    /** Layar lain tampil (navigasi, telepon, kamera mundur): intro tidak boleh menghalangi. */
+    void pause() {
+        front = false;
+        if (intro != null) cutOff(begun);
+    }
+
+    /** Benar bila memang ada intro yang dilewati. */
+    boolean skip() {
+        if (intro == null || !begun) return false;
+        intro.skip();
+        return true;
+    }
+
+    /** Tombol HOME. Sesaat setelah HU bangun, sistem sendiri yang sering mengirimnya; itu bukan permintaan melewati. */
+    void home() {
+        if (begun && SystemClock.uptimeMillis() - begunAt > 1500) skip();
+    }
+
+    /** Dari Settings. */
+    void replay() {
+        if (intro != null || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
+        cuts = 2;
+        show(false);
+    }
+
+    // --- Tidur dan bangun ---
+
+    /** Lama HU tidur sungguhan sejak booting: jam yang satu ikut berhenti saat prosesornya tidur, yang lain tidak. */
+    private static long slept() {
+        return SystemClock.elapsedRealtime() - SystemClock.uptimeMillis();
+    }
+
+    private boolean awake() {
+        return ((PowerManager) act.getSystemService(Context.POWER_SERVICE)).isInteractive();
+    }
+
+    private void off() {
+        end();
+        dark = true;
+        if (offAt == 0) {
+            offAt = SystemClock.elapsedRealtime();
+            offSlept = slept();
+        }
+        save();
+        if (allowed()) darken();
+        h.removeCallbacks(check);
+        h.postDelayed(check, 2000);
+    }
+
+    /** Firmware bilang mobil dimatikan atau dinyalakan. Siarannya bisa datang sebelum atau sesudah layarnya. */
+    private void mark() {
+        if (until > 0 || intro != null || SystemClock.elapsedRealtime() - lastDue < 30_000) return;
+        signal = true;
+        if (offAt == 0) {
+            offAt = SystemClock.elapsedRealtime();
+            offSlept = slept();
+        }
+        save();
+    }
+
+    private void save() {
+        prefs.edit().putLong("introOff", offAt).putLong("introSlept", offSlept).putBoolean("introSignal", signal).apply();
+    }
+
+    private void woke() {
+        if (offAt == 0) return;
+        long black = SystemClock.elapsedRealtime() - offAt, slept = slept() - offSlept;
+        boolean due = signal || slept > SLEPT || black > PARKED;
+        Log.i("GoldenDash", "bangun: layar mati " + black / 1000 + " s, tidur " + slept / 1000 + " s, sinyal " + signal + (due ? ", intro" : ""));
+        offAt = 0;
+        signal = dark = false;
+        h.removeCallbacks(check);
+        prefs.edit().remove("introOff").apply();
+        if (!due) {
+            end();
+            return;
+        }
+        expect(AFTER_WAKE, false);
+        play();
+    }
+
+    // --- Menampilkan ---
+
+    private boolean allowed() {
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && Ui.intro(act) && Health.level == Health.FULL;
+    }
+
+    private void expect(long forMs, boolean boot) {
+        if (!allowed()) {
+            end();
+            return;
+        }
+        booted = boot;
+        lastDue = SystemClock.elapsedRealtime();
+        cuts = 0;
+        until = SystemClock.uptimeMillis() + forMs;
+        waitUntilLate();
+    }
+
+    private void waitUntilLate() {
+        darken();
+        h.removeCallbacks(late);
+        h.postDelayed(late, until - SystemClock.uptimeMillis());
+    }
+
+    private void play() {
+        if (until == 0 || intro != null || !front || !awake()) return;
+        // Mobil sudah berjalan: peta lebih penting.
+        if (SystemClock.uptimeMillis() > until || Loc.get(act).speedKmh() > MOVING_KMH) {
+            end();
+            return;
+        }
+        show(booted);
+    }
+
+    /**
+     * Volume sering tertinggal tinggi dari perjalanan sebelumnya, padahal pintu masih terbuka saat mobil dinyalakan.
+     * Di atas 35% intro dikecilkan sekitar 1,5 dB tiap langkah knob, jadi kerasnya kira-kira tetap.
+     */
+    static float gain(float volume) {
+        return (float) Math.pow(10, -60 * Math.max(0, volume - 0.35f) / 20);
+    }
+
+    private void show(boolean boot) {
+        boolean quiet = !Ui.introSound(act) || ((AudioManager) act.getSystemService(Context.AUDIO_SERVICE)).isMusicActive();
+        float gain = quiet ? 0 : gain(SliderCard.volumeNow(act));
+        begun = false;
+        final Intro[] self = new Intro[1];
+        self[0] = intro = new Intro(act, gain, boot, new Intro.Events() {
+            @Override public void introShown() {
+                if (intro != self[0]) return;
+                lateAfter(10_000);
+                raise();
+            }
+
+            @Override public void introStarted() {
+                if (intro != self[0]) return;
+                begun = true;
+                begunAt = SystemClock.uptimeMillis();
+                lateAfter(9000);
+            }
+
+            @Override public void introEnded(boolean complete, boolean started) {
+                if (intro != self[0]) return;
+                if (complete || !started) end();
+                else cutOff(true);
+            }
+        });
+        darken();
+        root.addView(intro, fill());
+        // Gambar pertama tidak kunjung muncul: langsung ke Home.
+        lateAfter(4000);
+    }
+
+    /** Tertutup layar lain: diulang dari awal hanya bila layar ini cepat kembali, seperti saat layar bawaan HU lewat sebentar. */
+    private void cutOff(boolean started) {
+        Intro i = intro;
+        intro = null;
+        if (i != null) root.removeView(i);
+        long now = SystemClock.uptimeMillis();
+        if (started) until = Math.min(until, now + 5000);
+        if (until <= now || ++cuts > 2) {
+            end();
+            return;
+        }
+        waitUntilLate();
+        // Hanya kehilangan fokus sebentar, tanpa pause: tidak ada resume yang akan memanggilnya lagi.
+        if (front) h.postDelayed(this::play, 300);
+    }
+
+    private void lateAfter(long ms) {
+        h.removeCallbacks(late);
+        h.postDelayed(late, ms);
+    }
+
+    private void end() {
+        until = 0;
+        h.removeCallbacks(late);
+        raise();
+        Intro i = intro;
+        intro = null;
+        if (i != null) root.removeView(i);
+    }
+
+    private void darken() {
+        if (curtain != null) return;
+        curtain = new View(act);
+        curtain.setBackgroundColor(Intro.BLACK);
+        // Disentuh selagi gelap: langsung ke Home.
+        curtain.setOnClickListener(v -> end());
+        root.addView(curtain, fill());
+    }
+
+    private void raise() {
+        if (curtain != null) root.removeView(curtain);
+        curtain = null;
+    }
+
+    private static FrameLayout.LayoutParams fill() {
+        return new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+    }
+}

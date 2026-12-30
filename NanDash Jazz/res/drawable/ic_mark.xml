@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- N NanDash: garis miringnya mobil dari atas. Bentuknya dari pratinjau/logo-nan/mk.py (A). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:scaleX="1.55" android:scaleY="1.55" android:translateX="16.8" android:translateY="16.8">
+        <path android:fillColor="#FFFFFF" android:pathData="M11.5 10H16.1A2 2 0 0 1 18.1 12V36A2 2 0 0 1 16.1 38H11.5A2 2 0 0 1 9.5 36V12A2 2 0 0 1 11.5 10ZM31.9 10H36.5A2 2 0 0 1 38.5 12V36A2 2 0 0 1 36.5 38H31.9A2 2 0 0 1 29.9 36V12A2 2 0 0 1 31.9 10Z" />
+        <group android:rotation="-41.6" android:pivotX="24" android:pivotY="24">
+            <path android:fillColor="#2B2A5A" android:strokeColor="#2B2A5A" android:strokeWidth="3.4" android:pathData="M20.6 4.4C22.6 3.5 25.4 3.5 27.4 4.4C29.2 5.2 29.9 6.8 29.9 9V39.6C29.9 42.4 28.6 43.7 26.2 43.9H21.8C19.4 43.7 18.1 42.4 18.1 39.6V9C18.1 6.8 18.8 5.2 20.6 4.4Z" />
+            <path android:fillColor="#B3B6FF" android:pathData="M20.6 4.4C22.6 3.5 25.4 3.5 27.4 4.4C29.2 5.2 29.9 6.8 29.9 9V39.6C29.9 42.4 28.6 43.7 26.2 43.9H21.8C19.4 43.7 18.1 42.4 18.1 39.6V9C18.1 6.8 18.8 5.2 20.6 4.4Z" />
+            <path android:fillColor="#2B2A5A" android:pathData="M20.1 17.6C20 15.9 20.6 15 22 14.7C23.3 14.4 24.700 14.4 26 14.7C27.400 15 28 15.9 27.9 17.6L27.300 20.6H20.700ZM20.900 34H27.100L27.700 37.200C27.700 38.300 27 38.800 26 38.800H22C21 38.800 20.300 38.300 20.300 37.200Z" />
+        </group>
+    </group>
+</vector>

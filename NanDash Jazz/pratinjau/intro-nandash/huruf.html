@@ -1,0 +1,4 @@
+<!doctype html><meta charset=utf-8><style>@font-face{font-family:G;src:url(G.ttf);font-weight:100 900}body{margin:0;background:transparent}canvas{display:block}</style><canvas width=1500 height=260></canvas><script>
+document.fonts.load('600 100px G').then(()=>{const c=document.querySelector('canvas').getContext('2d'),S=306;c.font=`600 ${S}px G`;c.fillStyle='#fff';let x=0;const o=[];
+for(const ch of 'NanDash'){const w=Math.ceil(c.measureText(ch).width)+40;c.fillText(ch,x+20,130+.357*S);o.push([x,w,(c.measureText(ch).width-.025*S)/2]);x+=w}
+c.font='1px G';document.title=JSON.stringify(o)});</script>
