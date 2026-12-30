@@ -55,7 +55,8 @@ final class ClockCard extends FrameLayout implements Loc.Listener {
             big = !has;
             time.setLayoutParams(Ui.at(21, 54, big ? 390 : TIME_W, 116));
         }
-        greet.setText(Clock.greeting() + ", " + c.getString(R.string.owner) + "!");
+        String said = Connect.get(c).message();
+        greet.setText(said.isEmpty() ? Clock.greeting() + ", " + c.getString(R.string.owner) + "!" : said);
         Date now = new Date();
         String t = Clock.time(c, now), half = Clock.half(c, now);
         SpannableString s = new SpannableString(half.isEmpty() ? t : t + " " + half);
@@ -96,6 +97,7 @@ final class ClockCard extends FrameLayout implements Loc.Listener {
         super.onAttachedToWindow();
         getContext().registerReceiver(tick, Clock.filter());
         Loc.get(getContext()).add(this);
+        Connect.get(getContext()).onMessage(this::show);
         Weather.sync();
         show();
     }

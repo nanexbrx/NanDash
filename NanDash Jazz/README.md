@@ -65,6 +65,13 @@ hanya aktif saat home terlihat, dan progres lagu hanya diperbarui saat kartunya 
 - **Lirik:** ketuk kartu pemutar untuk menampilkan lirik yang mengikuti lagu (dari [LRCLIB](https://lrclib.net), gratis).
   Lirik lagu yang pernah diputar saat online tersimpan untuk offline. Ketuk sampul untuk membuka aplikasi musiknya.
   Geser kartu ke kiri untuk melihat isi playlist dan mengganti lagu; tombol shuffle ada di kiri bawah.
+- **NanDash Connect:** geser kartu pemutar ke kanan, atau ketuk ikon QR-nya, untuk menghubungkan HP tanpa CarPlay dan
+  tanpa internet. Kode pertama memasukkan HP ke Wi-Fi mobil, kode kedua membuka NanDash di browser HP. Dari HP bisa
+  mengatur lagu, playlist, dan volume, mengirim tujuan ke Google Maps, mengetik ke kolom teks di layar mobil, menulis
+  pesan di kartu jam, serta melihat perjalanan dan letak mobil terakhir.
+  - Isi nama dan sandi hotspot sekali di **Settings › Connect**, sama seperti di pengaturan hotspot Android.
+  - Untuk mengetik dari HP, izinkan NanDash di pengaturan aksesibilitas Android. Kolom kata sandi selalu ditolak.
+  - Di iPhone, pilih **Share › Add to Home Screen** supaya NanDash menjadi ikon sendiri.
 - **Slider Volume dan Kecerahan:** ikut berubah bila diatur dari knob, tombol setir, atau sistem. Di headunit NWD,
   volume asli diatur MCU, jadi slider menaikkan/menurunkan volume selangkah demi selangkah seperti knob.
 - **Posisi menu:** bilah menu di kiri atau kanan layar (**⚙ Pengaturan › Posisi menu**).
@@ -174,6 +181,10 @@ adb uninstall com.goldendash.launcher
   [Open-Meteo](https://open-meteo.com) paling sering tiap 30 menit, dan nama kota dicari lewat Geocoder bawaan Android.
 - **Lirik:** judul, artis, dan durasi lagu yang diputar dikirim ke [LRCLIB](https://lrclib.net) untuk mencari lirik, hanya
   bila belum tersimpan. Hasilnya disimpan di headunit.
+- **NanDash Connect** adalah server kecil di headunit yang hanya melayani jaringan yang sama. HP harus memindai kode sekali
+  pakai dari layar mobil, dan perintah tanpa kunci ditolak. HP yang sudah dipasangkan bisa melihat letak mobil. Sambungannya
+  HTTP biasa, jadi pakai hotspot yang bersandi. Semua HP bisa dihapus di **Settings › Connect**. Isi kolom teks headunit
+  tidak pernah dikirim ke HP, dan tidak ada data yang keluar ke internet.
 - **Akses notifikasi** hanya dipakai untuk membaca sesi media (judul, artis, sampul) dan notifikasi navigasi
   Google Maps, Waze, Sygic, dan OsmAnd. Notifikasi aplikasi lain tidak dibaca, dan selain pencarian lirik di atas tidak ada yang dikirim keluar.
 
@@ -204,6 +215,7 @@ repo. **Cadangkan keduanya**: tanpa kunci yang sama, APK baru tidak bisa memperb
 ```
 AndroidManifest.xml
 build.sh                     build + pasang tanpa Gradle (aapt2 → javac → d8 → zipalign → apksigner)
+web/                         halaman NanDash untuk HP; `python web/rakit.py` membuat assets/ip/index.html
 res/                         ikon vektor, tema, root sertifikat ISRG untuk Android 7.0
 src/com/goldendash/launcher/
 ├── HomeActivity             Activity HOME; Home / Semua Aplikasi / Pengaturan dalam satu panggung 1280×720
@@ -219,6 +231,9 @@ src/com/goldendash/launcher/
 ├── Latin                    lirik beraksara lain menjadi huruf Latin
 ├── SongList                 isi playlist di kartu lagu
 ├── Trail                    catatan kejadian di headunit
+├── Flip, ConnectFace, Qr    kartu pemutar tiga sisi dan kode QR NanDash Connect
+├── Connect, WebServer       server untuk HP: keadaan mobil dan perintah
+├── Hotspot, TypeService, Trip                  Wi-Fi mobil, ketikan dari HP, catatan perjalanan
 ├── Lyrics, LrcLib           lirik: simpanan offline, LRCLIB, pembaca LRC
 ├── SliderCard               volume dan kecerahan
 ├── AppsScreen, AppGrid, Apps                   Semua Aplikasi

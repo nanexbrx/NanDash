@@ -9,6 +9,7 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Ikon WiFi dan Bluetooth di sidebar -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.BLUETOOTH" />
     <!-- Slider Kecerahan untuk seluruh sistem; diberikan lewat "Ubah setelan sistem" atau ./build.sh install -->
     <uses-permission android:name="android.permission.WRITE_SETTINGS" />
@@ -47,6 +48,18 @@
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
+        </service>
+
+        <!-- NanDash Connect: mengisi kolom teks yang sedang dipilih dari HP; hanya aktif bila diizinkan di Android -->
+        <service
+            android:name=".TypeService"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/type_service" />
         </service>
     </application>
 </manifest>

@@ -1,5 +1,6 @@
 package com.goldendash.launcher;
 
+import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
@@ -12,7 +13,7 @@ import android.widget.Toast;
 
 /** Layar Setelan: kategori di kiri, beberapa baris besar di kanan, dan contoh Home yang langsung mengikuti pilihannya. */
 final class SettingsScreen extends FrameLayout {
-    private static final String[] CATS = {"Display", "Home cards", "Startup", "Permissions", "Device"};
+    private static final String[] CATS = {"Display", "Home cards", "Startup", "Permissions", "Connect", "Device"};
     private static final int PERMISSIONS = 3;
     private static final float ROW = 96, PANE_W = 824, IN = 24;
 
@@ -26,8 +27,8 @@ final class SettingsScreen extends FrameLayout {
     private final HomeMini[] minis = new HomeMini[2];
     private final View missing;
     private final Segments theme, side, clock, map;
-    private final Toggle speed, lyrics, intro, sound;
-    private final TextView homeBtn, homeInfo, locBtn, notifBtn, brightBtn, testBtn, testInfo;
+    private final Toggle speed, lyrics, intro, sound, connect;
+    private final TextView wifiInfo, wifiBtn, typeBtn, phoneInfo, phoneBtn, homeBtn, homeInfo, locBtn, notifBtn, brightBtn, testBtn, testInfo;
     private boolean testing;
 
     SettingsScreen(HomeActivity a) {
@@ -98,7 +99,24 @@ final class SettingsScreen extends FrameLayout {
         brightBtn = button(g, 2, 160, v -> Ui.start(act,
                 new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:" + act.getPackageName()))));
 
-        g = group(4, false, 3);
+        g = group(4, false, 4);
+        connect = toggle(g, 0, "NanDash Connect", "Phones you pair can control this screen", on -> {
+            Connect.get(a).enable(on);
+            refresh();
+        });
+        wifiInfo = label(g, 1, "Car Wi-Fi", "");
+        wifiBtn = button(g, 1, 160, v -> Hotspot.edit(act, this::refresh));
+        label(g, 2, "Typing from the phone", "Fills the text field you tapped, never passwords");
+        typeBtn = button(g, 2, 160, v -> Ui.start(act, new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+        phoneInfo = label(g, 3, "Paired phones", "");
+        phoneBtn = button(g, 3, 176, v -> new AlertDialog.Builder(act, Ui.DIALOG).setTitle("Remove all paired phones?")
+                .setMessage("Each phone has to scan the code again.")
+                .setPositiveButton("Remove", (d, w) -> {
+                    Connect.get(act).forget();
+                    postDelayed(this::refresh, 300);
+                }).setNegativeButton("Cancel", null).show());
+
+        g = group(5, false, 3);
         testInfo = label(g, 0, "3D map test", "");
         testBtn = button(g, 0, 176, v -> test());
         label(g, 1, "Android settings", "Wi-Fi, Bluetooth and sound");
@@ -254,6 +272,15 @@ final class SettingsScreen extends FrameLayout {
         permission(notifBtn, notif);
         permission(brightBtn, bright);
         missing.setVisibility(loc && notif && bright ? GONE : VISIBLE);
+        boolean con = Connect.get(act).enabled();
+        connect.set(con, true);
+        wifiInfo.setText(Hotspot.known(act) ? Hotspot.name(act) : "Needed for the Wi-Fi code on the music card");
+        style(wifiBtn, PLAIN, Hotspot.known(act) ? "Change" : "Set up");
+        style(typeBtn, TypeService.on() ? DONE : PLAIN, TypeService.on() ? "Allowed" : "Allow");
+        int phones = Connect.get(act).phones();
+        phoneInfo.setText(phones == 0 ? "None yet" : phones == 1 ? "1 phone" : phones + " phones");
+        style(phoneBtn, PLAIN, "Remove all");
+        phoneBtn.setVisibility(phones == 0 ? GONE : VISIBLE);
         if (testing) return;
         boolean done = Health.glTested(act);
         style(testBtn, PLAIN, done ? "Test again" : "Start");

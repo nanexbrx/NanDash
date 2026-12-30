@@ -3,4 +3,5 @@
     <string name="app_name">NanDash</string>
     <!-- Nama di sapaan kartu jam -->
     <string name="owner">Adnan</string>
+    <string name="type_service">Lets a phone paired with NanDash Connect type into the text field you tapped on this screen. Password fields are refused.</string>
 </resources>

@@ -64,6 +64,13 @@ stays low. The interface is in Indonesian.
   When nothing is playing, ▶ and the **Musik** menu button open the app that last played music.
 - **Lyrics:** tap the player card to show lyrics that follow the song (from [LRCLIB](https://lrclib.net), free). Lyrics
   of songs played while online are kept for offline use. Tap the artwork to open the music app.
+- **NanDash Connect:** swipe the player card right, or tap its QR icon, to connect a phone without CarPlay or internet.
+  The first code joins the car's Wi-Fi, the second opens NanDash in the phone's browser. The phone can control music, the
+  playlist and volume, send a destination to Google Maps, type into a text field on the car screen, show a message on the
+  clock card, and see the last trip and car location.
+  - Enter the hotspot name and password once in **Settings › Connect**, the same as in Android's hotspot settings.
+  - To type from the phone, allow NanDash in Android's accessibility settings. Password fields are always refused.
+  - On iPhone, choose **Share › Add to Home Screen** to give NanDash its own icon.
 - **Volume and Brightness sliders:** they follow changes from the knob, steering-wheel buttons or the system. On NWD
   headunits the real volume is set by the MCU, so the slider steps the volume up/down like the knob does.
 - **Menu position:** the menu bar on the left or right of the screen (**⚙ Pengaturan › Posisi menu**).
@@ -175,6 +182,10 @@ adb uninstall com.goldendash.launcher
 - **Lyrics:** the title, artist and duration of the playing song are sent to [LRCLIB](https://lrclib.net) to look up
   lyrics, only when not already stored. The result is stored on the headunit.
 - **Microphone** is only used when you press Rekam (Record) in Tes Asisten. The recording is played back, then discarded.
+- **NanDash Connect** is a small server on the headunit that only serves its own network. A phone has to scan a one-time code
+  from the car screen, and commands without a key are refused. Paired phones can see the car's location. The connection is
+  plain HTTP, so use a hotspot with a password. All phones can be removed in **Settings › Connect**. Text already in a
+  headunit field is never sent to the phone, and nothing goes to the internet.
 - **Notification access** is only used to read media sessions (title, artist, artwork) and the navigation
   notifications of Google Maps, Waze, Sygic and OsmAnd. Other apps' notifications are not read, and apart from the
   lyrics lookup above nothing is sent anywhere.

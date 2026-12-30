@@ -1,6 +1,5 @@
 package com.goldendash.launcher;
 
-import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.content.res.ColorStateList;
@@ -17,25 +16,32 @@ import android.provider.Settings;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
-import android.view.VelocityTracker;
 import android.view.View;
-import android.view.animation.DecelerateInterpolator;
+import android.view.animation.AnimationUtils;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 
-/** Kartu lagu: sampul, judul, lirik sinkron, kemajuan, dan tombol pemutar. Digeser ke kiri: isi playlist. Latarnya dari warna sampul. */
+/** Kartu lagu: sampul, judul, lirik sinkron, kemajuan, dan tombol pemutar. Dibalik ke kiri: NanDash Connect; ke kanan: isi playlist. */
 final class MediaCard extends FrameLayout implements Media.Listener, Lyrics.Listener {
     private static final int W1 = 0xFFFFFFFF, W2 = 0xA8FFFFFF;
     private static final float LYRIC_Y = 118, LYRIC_H = 168, LYRIC_W = 460;
 
-    private final Activity act;
+    private final HomeActivity act;
     private final Glow glow;
     private final ImageView art, play, prev, next, shuffle;
-    /** Halaman lagu yang diputar, dan halaman isi playlist di sebelah kanannya. */
+    /** Tiga sisi kartu: lagu yang diputar, isi playlist, dan NanDash Connect. */
     private final FrameLayout face;
     private final SongList list;
+    private final ConnectFace connect;
+    private final View shade;
+    private final Flip flip = new Flip();
+    private final Runnable back = () -> {
+        if (flip.to == -1) page(0);
+    };
+    private int side;
+    private long turnedAt;
     private final Dots dots;
     private final ProgressBar spin;
     private final TextView title, artist, line, after, pos, dur;
@@ -45,9 +51,8 @@ final class MediaCard extends FrameLayout implements Media.Listener, Lyrics.List
     private boolean visible;
     private String shownLine;
     private final int slop;
-    private boolean onList, dragging;
-    private float downX, downY, startX;
-    private VelocityTracker speed;
+    private boolean dragging;
+    private float downX, downY;
 
     private final Runnable tick = new Runnable() {
         @Override public void run() {
@@ -56,7 +61,7 @@ final class MediaCard extends FrameLayout implements Media.Listener, Lyrics.List
         }
     };
 
-    MediaCard(Activity a) {
+    MediaCard(HomeActivity a) {
         super(a);
         act = a;
         Context c = a;
@@ -69,11 +74,11 @@ final class MediaCard extends FrameLayout implements Media.Listener, Lyrics.List
 
         face = new FrameLayout(c);
         addView(face, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
-        FrameLayout head = Ui.add(face, new FrameLayout(c), 14, 12, 480, 102);
+        FrameLayout head = Ui.add(face, new FrameLayout(c), 14, 12, 392, 102);
         art = Ui.add(head, new ImageView(c), 8, 7, 88, 88);
         Ui.clip(art, 14);
-        title = Ui.add(head, Ui.text(c, 32, Ui.bold, W1), 114, 10, 356, 42);
-        artist = Ui.add(head, Ui.text(c, 24, Ui.medium, W1), 114, 54, 356, 34);
+        title = Ui.add(head, Ui.text(c, 32, Ui.bold, W1), 114, 10, 270, 42);
+        artist = Ui.add(head, Ui.text(c, 24, Ui.medium, W1), 114, 54, 270, 34);
         Ui.pressable(head, 24);
         head.setContentDescription("Open music player");
         head.setOnClickListener(v -> open());
@@ -103,12 +108,28 @@ final class MediaCard extends FrameLayout implements Media.Listener, Lyrics.List
         spin.setIndeterminateTintList(ColorStateList.valueOf(W1));
         spin.setVisibility(GONE);
 
-        ImageView open = control(R.drawable.ic_list, "Playlist", 392, 46, v -> page(true));
+        ImageView open = control(R.drawable.ic_list, "Playlist", 392, 46, v -> page(1));
         open.setAlpha(0.9f);
-        list = new SongList(c, () -> page(false));
+        ImageView qr = Ui.add(face, Ui.icon(c, R.drawable.ic_qr, W1), 418, 16, 76, 76);
+        int qp = Ui.px(19);
+        qr.setPadding(qp, qp, qp, qp);
+        qr.setBackground(Ui.round(0x24FFFFFF, 24));
+        qr.setContentDescription("NanDash Connect");
+        Ui.pressable(qr, 24);
+        qr.setOnClickListener(v -> page(-1));
+        list = new SongList(c, () -> page(0));
         list.setVisibility(GONE);
         addView(list, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
-        dots = Ui.add(this, new Dots(c), 234, 427, 40, 8);
+        connect = new ConnectFace(a);
+        connect.setVisibility(GONE);
+        addView(connect, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        dots = Ui.add(this, new Dots(c), 226, 427, 56, 8);
+        shade = new View(c);
+        shade.setBackgroundColor(0xFF000000);
+        shade.setAlpha(0);
+        addView(shade, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        // Setara perspective 2200px di pratinjau; Android menghitungnya per 72 titik.
+        setCameraDistance(Ui.px(2200) * getResources().getDisplayMetrics().densityDpi / 72f);
         slop = Ui.px(14);
         show();
     }
@@ -282,37 +303,74 @@ final class MediaCard extends FrameLayout implements Media.Listener, Lyrics.List
             h.removeCallbacks(tick);
             glow.run(false);
             // Dibuka lagi nanti: mulai dari lagu yang diputar.
-            place(0);
-            onList = false;
-            dots.set(0);
+            reset();
         }
     }
 
-    // --- Geser antara lagu dan isi playlist ---
+    // --- Tiga sisi kartu, dibalik seperti kartu sungguhan ---
 
-    /** Kedua halaman bergerak bersama; x: letak halaman pertama, 0 sampai -lebar kartu. */
-    private void place(float x) {
-        face.animate().cancel();
-        list.animate().cancel();
-        face.setTranslationX(x);
-        list.setTranslationX(x + getWidth());
-        list.setVisibility(x < 0 ? VISIBLE : GONE);
+    private final Runnable turn = new Runnable() {
+        @Override public void run() {
+            long now = AnimationUtils.currentAnimationTimeMillis();
+            boolean done = flip.step((now - turnedAt) / 1000f);
+            turnedAt = now;
+            place();
+            if (!done) postOnAnimation(this);
+        }
+    };
+
+    /** Gambar kartu sesuai letaknya sekarang; isinya berganti saat kartu tegak lurus. */
+    private void place() {
+        int f = flip.face();
+        if (f != side) {
+            side = f;
+            face.setVisibility(f == 0 ? VISIBLE : GONE);
+            list.setVisibility(f == 1 ? VISIBLE : GONE);
+            connect.setVisibility(f == -1 ? VISIBLE : GONE);
+            glow.setAlpha(f == -1 ? 0.16f : 1f);
+            if (f == 1) list.show(true);
+            if (f == -1) connect.open();
+            else connect.close();
+            dots.set(f + 1);
+        }
+        float k = flip.turned();
+        if (Health.lite()) return;
+        setRotationY(flip.angle());
+        setScaleX(1 - 0.07f * k);
+        setScaleY(1 - 0.07f * k);
+        shade.setAlpha(0.5f * k);
+        int layer = k > 0.01f ? LAYER_TYPE_HARDWARE : LAYER_TYPE_NONE;
+        if (getLayerType() != layer) setLayerType(layer, null);
     }
 
-    private void page(boolean toList) {
-        if (toList && list.getVisibility() != VISIBLE) {
-            list.setTranslationX(face.getTranslationX() + getWidth());
-            list.setVisibility(VISIBLE);
+    private void page(int to) {
+        flip.to = to;
+        settle();
+    }
+
+    private void settle() {
+        removeCallbacks(turn);
+        if (Health.lite()) {
+            flip.jump(flip.to);
+            place();
+            return;
         }
-        if (toList && !onList) list.show(true);
-        onList = toList;
-        dots.set(toList ? 1 : 0);
-        float x = toList ? -getWidth() : 0;
-        face.animate().translationX(x).setDuration(260).setInterpolator(new DecelerateInterpolator(1.8f)).start();
-        list.animate().translationX(x + getWidth()).setDuration(260).setInterpolator(new DecelerateInterpolator(1.8f))
-                .withEndAction(() -> {
-                    if (!onList && !dragging) list.setVisibility(GONE);
-                }).start();
+        turnedAt = AnimationUtils.currentAnimationTimeMillis();
+        postOnAnimation(turn);
+    }
+
+    /** Langsung ke lagu tanpa gerakan. */
+    private void reset() {
+        removeCallbacks(turn);
+        removeCallbacks(back);
+        flip.jump(0);
+        place();
+    }
+
+    private void paired() {
+        connect.paired();
+        removeCallbacks(back);
+        postDelayed(back, 2400);
     }
 
     @Override public boolean onInterceptTouchEvent(MotionEvent e) {
@@ -324,51 +382,42 @@ final class MediaCard extends FrameLayout implements Media.Listener, Lyrics.List
         return true;
     }
 
-    /** Benar bila jari sedang menggeser halaman; gerakan ke atas-bawah tetap milik daftar lagu. */
+    /** Benar bila jari sedang membalik kartu. Dihitung dari letak di layar, karena kartunya sendiri ikut berputar. */
     private boolean track(MotionEvent e) {
         int a = e.getActionMasked();
+        float x = e.getRawX(), y = e.getRawY();
         if (a == MotionEvent.ACTION_DOWN) {
-            downX = e.getX();
-            downY = e.getY();
+            downX = x;
+            downY = y;
             dragging = false;
-            if (speed != null) speed.recycle();
-            speed = VelocityTracker.obtain();
-        }
-        if (speed != null) speed.addMovement(e);
-        if (a == MotionEvent.ACTION_MOVE) {
-            float dx = e.getX() - downX, dy = e.getY() - downY;
+        } else if (a == MotionEvent.ACTION_MOVE) {
+            float dx = x - downX, dy = y - downY;
             if (!dragging && Math.abs(dx) > slop && Math.abs(dx) > Math.abs(dy) * 1.3f) {
                 dragging = true;
-                downX = e.getX();
-                startX = face.getTranslationX();
-                if (list.getVisibility() != VISIBLE) list.show(true);
+                removeCallbacks(turn);
+                // Jarak pengenalan dikurangi supaya kartunya tidak melompat.
+                flip.grab(downX + Math.signum(dx) * slop, e.getEventTime());
             }
             if (dragging) {
-                float x = startX + e.getX() - downX, w = getWidth();
-                // Di ujung ditahan, bukan berhenti mendadak.
-                if (x > 0) x *= 0.25f;
-                else if (x < -w) x = -w + (x + w) * 0.25f;
-                place(x);
+                flip.drag(x, getWidth(), e.getEventTime());
+                if (!Health.lite()) place();
             }
         } else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
             boolean was = dragging;
             dragging = false;
             if (was) {
-                speed.computeCurrentVelocity(1000);
-                float go = face.getTranslationX() + (a == MotionEvent.ACTION_UP ? speed.getXVelocity() * 0.2f : 0);
-                page(go < -getWidth() / 2f);
+                flip.release(getWidth(), e.getEventTime(), a == MotionEvent.ACTION_CANCEL);
+                settle();
             }
-            if (speed != null) speed.recycle();
-            speed = null;
             return was;
         }
         return dragging;
     }
 
-    /** Dua titik penanda halaman. */
+    /** Titik penanda sisi kartu. */
     private static final class Dots extends View {
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private int at;
+        private int at = 1;
 
         Dots(Context c) {
             super(c);
@@ -381,9 +430,9 @@ final class MediaCard extends FrameLayout implements Media.Listener, Lyrics.List
 
         @Override protected void onDraw(Canvas c) {
             float r = getHeight() * 0.42f, y = getHeight() / 2f;
-            for (int i = 0; i < 2; i++) {
+            for (int i = 0; i < 3; i++) {
                 p.setColor(i == at ? W1 : 0x66FFFFFF);
-                c.drawCircle(getWidth() * (i == 0 ? 0.28f : 0.72f), y, r, p);
+                c.drawCircle(getWidth() * (0.18f + 0.32f * i), y, r, p);
             }
         }
     }
@@ -393,6 +442,7 @@ final class MediaCard extends FrameLayout implements Media.Listener, Lyrics.List
         Media.get(act).add(this);
         Lyrics.get(act).add(this);
         Apps.get(act).add(appsListener);
+        Connect.get(act).listen(this::paired);
         show();
     }
 
@@ -400,6 +450,7 @@ final class MediaCard extends FrameLayout implements Media.Listener, Lyrics.List
         Media.get(act).remove(this);
         Lyrics.get(act).remove(this);
         Apps.get(act).remove(appsListener);
+        reset();
         h.removeCallbacks(tick);
         glow.run(false);
         super.onDetachedFromWindow();

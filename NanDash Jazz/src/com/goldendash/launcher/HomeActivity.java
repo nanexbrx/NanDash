@@ -37,6 +37,9 @@ public final class HomeActivity extends Activity implements Sidebar.Nav {
     private SettingsScreen settings;
     private int screen = Sidebar.HOME, builtW, builtH;
     private Opening opening;
+    private View cover;
+    private Runnable uncover;
+    private static HomeActivity current;
 
     /** Tema Otomatis: cek tiap menit apakah sudah waktunya berganti terang/gelap. */
     private final BroadcastReceiver tick = new BroadcastReceiver() {
@@ -70,9 +73,28 @@ public final class HomeActivity extends Activity implements Sidebar.Nav {
         return shown;
     }
 
+    /** Layar Home yang sedang hidup, walau tertutup aplikasi lain; null bila tidak ada. */
+    static HomeActivity current() {
+        return current;
+    }
+
+    void volume(float v) {
+        if (home != null) home.volume.move(v);
+    }
+
+    /** Tutupi seluruh layar (kode QR besar); v null: buka lagi. */
+    void over(View v, Runnable close) {
+        if (cover != null && stage != null) stage.removeView(cover);
+        cover = v;
+        uncover = close;
+        if (v != null && stage != null) stage.addView(v, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         live++;
+        current = this;
         Health.start(this);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
         Ui.theme(Ui.wantDark(this));
@@ -96,6 +118,8 @@ public final class HomeActivity extends Activity implements Sidebar.Nav {
         setContentView(root);
         opening = new Opening(this, root, h);
         if (!Loc.allowed(this)) askLocation();
+        // Setelah intro, supaya tidak ikut berebut saat mobil baru menyala.
+        h.postDelayed(() -> Connect.get(this).start(), 6000);
     }
 
     @Override protected void onDestroy() {
@@ -103,6 +127,7 @@ public final class HomeActivity extends Activity implements Sidebar.Nav {
         if (opening != null) opening.close();
         h.removeCallbacksAndMessages(null);
         live--;
+        if (current == this) current = null;
         if (isFinishing()) reopen(getApplicationContext());
         super.onDestroy();
     }
@@ -210,6 +235,8 @@ public final class HomeActivity extends Activity implements Sidebar.Nav {
         builtW = w;
         builtH = hh;
         Ui.init(w, hh);
+        cover = null;
+        uncover = null;
         if (stage != null) root.removeView(stage);
         stage = new FrameLayout(this);
         // Di atas latar, di bawah intro.
@@ -291,6 +318,10 @@ public final class HomeActivity extends Activity implements Sidebar.Nav {
 
     @Override public void onBackPressed() {
         if (opening != null && opening.skip()) return;
+        if (uncover != null) {
+            uncover.run();
+            return;
+        }
         if (screen != Sidebar.HOME) go(Sidebar.HOME);
     }
 
