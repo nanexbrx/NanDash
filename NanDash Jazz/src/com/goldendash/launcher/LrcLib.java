@@ -22,6 +22,8 @@ final class LrcLib {
     private static final String AGENT = "GoldenDash/0.5.0 (Android car launcher)";
     /** Beda durasi terbesar (detik) supaya lirik versi live/remix tidak terpasang ke lagu ini. */
     static final double MAX_DIFF = 3;
+    /** Kecocokan bunyi terkecil untuk versi Latin. */
+    static final double MIN_MATCH = 0.5;
 
     private static final Pattern TAG = Pattern.compile("\\G\\s*\\[(\\d{1,3}):(\\d{1,2})(?:[.:](\\d{1,3}))?\\]");
     private static final Pattern WORD_TAG = Pattern.compile("<\\d{1,3}:\\d{1,2}(?:[.:]\\d{1,3})?>");
@@ -44,6 +46,11 @@ final class LrcLib {
         private Lines(long[] at, String[] text) {
             this.at = at;
             this.text = text;
+        }
+
+        /** Waktu yang sama dengan teks lain. */
+        Lines with(String[] other) {
+            return new Lines(at, other);
         }
 
         /** Baris yang sedang dinyanyikan; -1 = belum mulai. */
@@ -124,6 +131,35 @@ final class LrcLib {
             // Mis. halaman login WiFi, bukan jawaban LRCLIB.
             throw new IOException(e);
         }
+    }
+
+    /**
+     * Versi huruf Latin dari lirik yang sama (romaji, pinyin, dan sejenisnya) yang ditulis orang, atau null bila tidak
+     * ada. Terjemahan ditolak dengan membandingkan bunyinya.
+     */
+    static String fetchLatin(String title, String artist, long durationMs, Lines original) throws IOException {
+        String many = get("search?track_name=" + enc(cleanTitle(title)) + "&artist_name=" + enc(firstArtist(artist)));
+        if (many == null) return null;
+        try {
+            return pickLatin(new JSONArray(many), durationMs, original);
+        } catch (JSONException e) {
+            throw new IOException(e);
+        }
+    }
+
+    static String pickLatin(JSONArray list, long durationMs, Lines original) throws JSONException {
+        String out = null;
+        double best = MIN_MATCH;
+        for (int i = 0; i < list.length(); i++) {
+            JSONObject o = list.getJSONObject(i);
+            String s = synced(o);
+            if (s == null || Math.abs(o.optDouble("duration", 0) - durationMs / 1000.0) > MAX_DIFF) continue;
+            double m = Latin.match(original, parse(s));
+            if (m <= best) continue;
+            best = m;
+            out = s;
+        }
+        return out;
     }
 
     private static String synced(JSONObject o) {

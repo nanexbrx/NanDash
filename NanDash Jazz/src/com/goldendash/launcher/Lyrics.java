@@ -43,6 +43,8 @@ final class Lyrics {
     private final List<Listener> listeners = new ArrayList<>();
     /** Lagu yang sudah pasti tidak ada di LRCLIB; ditanyakan lagi setelah headunit dinyalakan ulang. */
     private final Set<String> missing = new HashSet<>();
+    /** Lagu yang sudah ditanyakan versi Latinnya; hanya dipakai di utas pembaca. */
+    private final Set<String> asked = new HashSet<>();
     private volatile String key;
     private String title, artist;
     private long duration, retry = MIN_RETRY;
@@ -122,11 +124,37 @@ final class Lyrics {
             } catch (IOException | RuntimeException e) {
                 st = OFFLINE;
             }
+            if (got != null && Latin.foreign(got)) got = latin(k, t, a, d, got);
             final LrcLib.Lines fl = got;
             final int fs = st;
             final long fw = wait;
             main.post(() -> done(k, fs, fl, fw));
         });
+    }
+
+    /**
+     * Aturan: lirik selalu dalam huruf Latin. Hasil aturan sendiri tampil dulu, lalu diganti versi buatan orang dari
+     * LRCLIB bila ada; versi itu disimpan, jadi berikutnya langsung dipakai walau offline.
+     */
+    private LrcLib.Lines latin(String k, String t, String a, long d, LrcLib.Lines original) {
+        File f = new File(dir, k + ".latin");
+        try {
+            LrcLib.Lines saved = f.exists() ? LrcLib.parse(read(f)) : null;
+            if (saved != null) return saved;
+        } catch (IOException | RuntimeException ignored) { }
+        LrcLib.Lines own = Latin.of(original);
+        if (!Latin.hard(original) || asked.contains(k)) return own;
+        main.post(() -> done(k, READY, own, 0));
+        try {
+            String s = LrcLib.fetchLatin(t, a, d, original);
+            asked.add(k);
+            if (s == null) return own;
+            save(f, s);
+            return LrcLib.parse(s);
+        } catch (IOException | RuntimeException e) {
+            // Offline: dicoba lagi saat lagunya diputar lagi.
+            return own;
+        }
     }
 
     private void done(String k, int st, LrcLib.Lines l, long wait) {

@@ -216,6 +216,7 @@ src/com/goldendash/launcher/
 ├── LiveMap, Tiles, MapDecor                    peta langsung OpenStreetMap (+ cache tile), peta hiasan saat belum ada GPS
 ├── ShortcutsCard, Shortcuts, AppPicker         pintasan
 ├── MediaCard, MiniPlayer, Controls, Media      pemutar
+├── Latin                    lirik beraksara lain menjadi huruf Latin
 ├── SongList                 isi playlist di kartu lagu
 ├── Trail                    catatan kejadian di headunit
 ├── Lyrics, LrcLib           lirik: simpanan offline, LRCLIB, pembaca LRC
