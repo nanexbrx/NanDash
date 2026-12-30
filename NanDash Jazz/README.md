@@ -64,6 +64,7 @@ hanya aktif saat home terlihat, dan progres lagu hanya diperbarui saat kartunya 
   Saat tidak ada yang diputar, tombol ▶ dan tombol **Musik** di menu membuka aplikasi yang terakhir memutar musik.
 - **Lirik:** ketuk kartu pemutar untuk menampilkan lirik yang mengikuti lagu (dari [LRCLIB](https://lrclib.net), gratis).
   Lirik lagu yang pernah diputar saat online tersimpan untuk offline. Ketuk sampul untuk membuka aplikasi musiknya.
+  Geser kartu ke kiri untuk melihat isi playlist dan mengganti lagu; tombol shuffle ada di kiri bawah.
 - **Slider Volume dan Kecerahan:** ikut berubah bila diatur dari knob, tombol setir, atau sistem. Di headunit NWD,
   volume asli diatur MCU, jadi slider menaikkan/menurunkan volume selangkah demi selangkah seperti knob.
 - **Posisi menu:** bilah menu di kiri atau kanan layar (**⚙ Pengaturan › Posisi menu**).
@@ -173,8 +174,6 @@ adb uninstall com.goldendash.launcher
   [Open-Meteo](https://open-meteo.com) paling sering tiap 30 menit, dan nama kota dicari lewat Geocoder bawaan Android.
 - **Lirik:** judul, artis, dan durasi lagu yang diputar dikirim ke [LRCLIB](https://lrclib.net) untuk mencari lirik, hanya
   bila belum tersimpan. Hasilnya disimpan di headunit.
-- **Mikrofon** hanya dipakai setelah tombol mic ditekan. Ucapan dikenali di headunit tanpa internet, tidak disimpan dan tidak dikirim;
-  hanya nama tujuan navigasi yang diteruskan ke Google Maps. Halaman tes mikrofon: tekan lama tombol mic.
 - **Akses notifikasi** hanya dipakai untuk membaca sesi media (judul, artis, sampul) dan notifikasi navigasi
   Google Maps, Waze, Sygic, dan OsmAnd. Notifikasi aplikasi lain tidak dibaca, dan selain pencarian lirik di atas tidak ada yang dikirim keluar.
 
@@ -217,9 +216,8 @@ src/com/goldendash/launcher/
 ├── LiveMap, Tiles, MapDecor                    peta langsung OpenStreetMap (+ cache tile), peta hiasan saat belum ada GPS
 ├── ShortcutsCard, Shortcuts, AppPicker         pintasan
 ├── MediaCard, MiniPlayer, Controls, Media      pemutar
-├── Voice, VoiceService, VoicePanel            Asisten suara offline (mesin dan model di suara/, lihat build.sh)
-├── Assistant, Command, Sound                  Arti dan pelaksanaan perintah suara
-├── LabScreen, Playlists, SpotifyLink           Tes Asisten: putar playlist Spotify, mikrofon
+├── SongList                 isi playlist di kartu lagu
+├── Trail                    catatan kejadian di headunit
 ├── Lyrics, LrcLib           lirik: simpanan offline, LRCLIB, pembaca LRC
 ├── SliderCard               volume dan kecerahan
 ├── AppsScreen, AppGrid, Apps                   Semua Aplikasi

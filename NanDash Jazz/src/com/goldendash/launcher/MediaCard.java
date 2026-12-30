@@ -16,20 +16,27 @@ import android.os.SystemClock;
 import android.provider.Settings;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.VelocityTracker;
 import android.view.View;
+import android.view.animation.DecelerateInterpolator;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 
-/** Kartu lagu: sampul, judul, lirik sinkron, kemajuan, tombol pemutar, dan mic. Latarnya dari warna sampul. */
+/** Kartu lagu: sampul, judul, lirik sinkron, kemajuan, dan tombol pemutar. Digeser ke kiri: isi playlist. Latarnya dari warna sampul. */
 final class MediaCard extends FrameLayout implements Media.Listener, Lyrics.Listener {
     private static final int W1 = 0xFFFFFFFF, W2 = 0xA8FFFFFF;
     private static final float LYRIC_Y = 118, LYRIC_H = 168, LYRIC_W = 460;
 
     private final Activity act;
     private final Glow glow;
-    private final ImageView art, play, prev, next;
+    private final ImageView art, play, prev, next, shuffle;
+    /** Halaman lagu yang diputar, dan halaman isi playlist di sebelah kanannya. */
+    private final FrameLayout face;
+    private final SongList list;
+    private final Dots dots;
     private final ProgressBar spin;
     private final TextView title, artist, line, after, pos, dur;
     private final Bar bar;
@@ -37,6 +44,10 @@ final class MediaCard extends FrameLayout implements Media.Listener, Lyrics.List
     private final Apps.Listener appsListener = this::show;
     private boolean visible;
     private String shownLine;
+    private final int slop;
+    private boolean onList, dragging;
+    private float downX, downY, startX;
+    private VelocityTracker speed;
 
     private final Runnable tick = new Runnable() {
         @Override public void run() {
@@ -56,7 +67,9 @@ final class MediaCard extends FrameLayout implements Media.Listener, Lyrics.List
 
         setForeground(new Panel(32, 0, 0, Ui.DOCK_RIM));
 
-        FrameLayout head = Ui.add(this, new FrameLayout(c), 14, 12, 480, 102);
+        face = new FrameLayout(c);
+        addView(face, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        FrameLayout head = Ui.add(face, new FrameLayout(c), 14, 12, 480, 102);
         art = Ui.add(head, new ImageView(c), 8, 7, 88, 88);
         Ui.clip(art, 14);
         title = Ui.add(head, Ui.text(c, 32, Ui.bold, W1), 114, 10, 356, 42);
@@ -70,46 +83,42 @@ final class MediaCard extends FrameLayout implements Media.Listener, Lyrics.List
             return true;
         });
 
-        line = Ui.add(this, Ui.text(c, 32, Ui.bold, W1), 24, LYRIC_Y, LYRIC_W, LYRIC_H);
+        line = Ui.add(face, Ui.text(c, 32, Ui.bold, W1), 24, LYRIC_Y, LYRIC_W, LYRIC_H);
         line.setSingleLine(false);
         line.setMaxLines(5);
-        after = Ui.add(this, Ui.text(c, 32, Ui.bold, W2), 24, LYRIC_Y, LYRIC_W, LYRIC_H);
+        after = Ui.add(face, Ui.text(c, 32, Ui.bold, W2), 24, LYRIC_Y, LYRIC_W, LYRIC_H);
         after.setSingleLine(false);
         after.setMaxLines(3);
 
-        bar = Ui.add(this, new Bar(c), 24, 292, 460, 8);
-        pos = Ui.add(this, Ui.text(c, 24, Ui.medium, W1), 24, 304, 160, 31);
-        dur = Ui.add(this, Ui.text(c, 24, Ui.medium, W1), 324, 304, 160, 31);
+        bar = Ui.add(face, new Bar(c), 24, 292, 460, 8);
+        pos = Ui.add(face, Ui.text(c, 24, Ui.medium, W1), 24, 304, 160, 31);
+        dur = Ui.add(face, Ui.text(c, 24, Ui.medium, W1), 324, 304, 160, 31);
         dur.setGravity(Gravity.END);
 
-        prev = control(R.drawable.ic_rewind, "Previous song", 20, 60, v -> Media.get(c).prev());
-        play = control(R.drawable.ic_play, "Play", 132, 76, v -> toggle());
-        next = control(R.drawable.ic_forward, "Next song", 244, 60, v -> Media.get(c).next());
-        spin = Ui.add(this, new ProgressBar(c), 156, 356, 60, 60);
+        shuffle = control(R.drawable.ic_shuffle, "Shuffle", 24, 44, v -> Media.get(c).toggleShuffle());
+        prev = control(R.drawable.ic_rewind, "Previous song", 116, 56, v -> Media.get(c).prev());
+        play = control(R.drawable.ic_play, "Play", 208, 72, v -> toggle());
+        next = control(R.drawable.ic_forward, "Next song", 300, 56, v -> Media.get(c).next());
+        spin = Ui.add(face, new ProgressBar(c), 224, 354, 60, 60);
         spin.setIndeterminateTintList(ColorStateList.valueOf(W1));
         spin.setVisibility(GONE);
 
-        ImageView mic = Ui.add(this, Ui.icon(c, R.drawable.ic_mic, Ui.ON_ACCENT), 390, 338, 94, 94);
-        int pad = Ui.px(20);
-        mic.setPadding(pad, pad, pad, pad);
-        mic.setBackground(Ui.accent(-1));
-        mic.setContentDescription("Voice assistant");
-        Ui.pressable(mic, -1);
-        mic.setOnClickListener(v -> ((HomeActivity) act).listen());
-        // Halaman tes mikrofon dan playlist tetap ada, tapi tidak perlu tombol sendiri.
-        mic.setOnLongClickListener(v -> {
-            ((HomeActivity) act).go(HomeActivity.LAB);
-            return true;
-        });
+        ImageView open = control(R.drawable.ic_list, "Playlist", 392, 46, v -> page(true));
+        open.setAlpha(0.9f);
+        list = new SongList(c, () -> page(false));
+        list.setVisibility(GONE);
+        addView(list, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        dots = Ui.add(this, new Dots(c), 234, 427, 40, 8);
+        slop = Ui.px(14);
         show();
     }
 
     private ImageView control(int icon, String label, float x, float size, OnClickListener click) {
-        ImageView v = Ui.add(this, Ui.icon(getContext(), icon, W1), x, 338, 108, 94);
-        int px = Ui.px((108 - size) / 2), py = Ui.px((94 - size) / 2);
-        v.setPadding(px, py, px, py);
+        ImageView v = Ui.add(face, Ui.icon(getContext(), icon, W1), x, 338, 92, 92);
+        int p = Ui.px((92 - size) / 2);
+        v.setPadding(p, p, p, p);
         v.setContentDescription(label);
-        Ui.pressable(v, 24);
+        Ui.pressable(v, -1);
         v.setOnClickListener(click);
         return v;
     }
@@ -177,7 +186,9 @@ final class MediaCard extends FrameLayout implements Media.Listener, Lyrics.List
         play.setVisibility(wait ? INVISIBLE : VISIBLE);
         play.setImageResource(has && m.playing() ? R.drawable.ic_pause : R.drawable.ic_play);
         play.setContentDescription(has && m.playing() ? "Pause" : "Play");
-        for (View v : new View[] {prev, next}) {
+        SongList.paint(shuffle, has && m.shuffled());
+        if (list.getVisibility() == VISIBLE) list.show(false);
+        for (View v : new View[] {prev, next, shuffle}) {
             v.setEnabled(has);
             v.setAlpha(has ? 1f : 0.38f);
         }
@@ -270,6 +281,110 @@ final class MediaCard extends FrameLayout implements Media.Listener, Lyrics.List
         } else {
             h.removeCallbacks(tick);
             glow.run(false);
+            // Dibuka lagi nanti: mulai dari lagu yang diputar.
+            place(0);
+            onList = false;
+            dots.set(0);
+        }
+    }
+
+    // --- Geser antara lagu dan isi playlist ---
+
+    /** Kedua halaman bergerak bersama; x: letak halaman pertama, 0 sampai -lebar kartu. */
+    private void place(float x) {
+        face.animate().cancel();
+        list.animate().cancel();
+        face.setTranslationX(x);
+        list.setTranslationX(x + getWidth());
+        list.setVisibility(x < 0 ? VISIBLE : GONE);
+    }
+
+    private void page(boolean toList) {
+        if (toList && list.getVisibility() != VISIBLE) {
+            list.setTranslationX(face.getTranslationX() + getWidth());
+            list.setVisibility(VISIBLE);
+        }
+        if (toList && !onList) list.show(true);
+        onList = toList;
+        dots.set(toList ? 1 : 0);
+        float x = toList ? -getWidth() : 0;
+        face.animate().translationX(x).setDuration(260).setInterpolator(new DecelerateInterpolator(1.8f)).start();
+        list.animate().translationX(x + getWidth()).setDuration(260).setInterpolator(new DecelerateInterpolator(1.8f))
+                .withEndAction(() -> {
+                    if (!onList && !dragging) list.setVisibility(GONE);
+                }).start();
+    }
+
+    @Override public boolean onInterceptTouchEvent(MotionEvent e) {
+        return track(e);
+    }
+
+    @Override public boolean onTouchEvent(MotionEvent e) {
+        track(e);
+        return true;
+    }
+
+    /** Benar bila jari sedang menggeser halaman; gerakan ke atas-bawah tetap milik daftar lagu. */
+    private boolean track(MotionEvent e) {
+        int a = e.getActionMasked();
+        if (a == MotionEvent.ACTION_DOWN) {
+            downX = e.getX();
+            downY = e.getY();
+            dragging = false;
+            if (speed != null) speed.recycle();
+            speed = VelocityTracker.obtain();
+        }
+        if (speed != null) speed.addMovement(e);
+        if (a == MotionEvent.ACTION_MOVE) {
+            float dx = e.getX() - downX, dy = e.getY() - downY;
+            if (!dragging && Math.abs(dx) > slop && Math.abs(dx) > Math.abs(dy) * 1.3f) {
+                dragging = true;
+                downX = e.getX();
+                startX = face.getTranslationX();
+                if (list.getVisibility() != VISIBLE) list.show(true);
+            }
+            if (dragging) {
+                float x = startX + e.getX() - downX, w = getWidth();
+                // Di ujung ditahan, bukan berhenti mendadak.
+                if (x > 0) x *= 0.25f;
+                else if (x < -w) x = -w + (x + w) * 0.25f;
+                place(x);
+            }
+        } else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
+            boolean was = dragging;
+            dragging = false;
+            if (was) {
+                speed.computeCurrentVelocity(1000);
+                float go = face.getTranslationX() + (a == MotionEvent.ACTION_UP ? speed.getXVelocity() * 0.2f : 0);
+                page(go < -getWidth() / 2f);
+            }
+            if (speed != null) speed.recycle();
+            speed = null;
+            return was;
+        }
+        return dragging;
+    }
+
+    /** Dua titik penanda halaman. */
+    private static final class Dots extends View {
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private int at;
+
+        Dots(Context c) {
+            super(c);
+        }
+
+        void set(int i) {
+            at = i;
+            invalidate();
+        }
+
+        @Override protected void onDraw(Canvas c) {
+            float r = getHeight() * 0.42f, y = getHeight() / 2f;
+            for (int i = 0; i < 2; i++) {
+                p.setColor(i == at ? W1 : 0x66FFFFFF);
+                c.drawCircle(getWidth() * (i == 0 ? 0.28f : 0.72f), y, r, p);
+            }
         }
     }
 

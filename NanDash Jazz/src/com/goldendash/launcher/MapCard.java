@@ -22,7 +22,7 @@ import android.widget.Toast;
 
 /**
  * Kartu peta: peta 3D di posisi mobil, peta datar dengan petunjuk belokan saat navigasi aktif, atau tempat jendela
- * video kecil (selama itu petanya dilepas sama sekali supaya tidak membebani). Ketuk untuk membuka Google Maps.
+ * video kecil (selama itu petanya disembunyikan dan berhenti digambar). Ketuk untuk membuka Google Maps.
  */
 final class MapCard extends FrameLayout implements Loc.Listener, Nav.Listener, CityTiles.Listener, CityView.Fail {
     private final FrameLayout mapBox, turnBox, video;
@@ -34,6 +34,11 @@ final class MapCard extends FrameLayout implements Loc.Listener, Nav.Listener, C
     private CityView city;
     private String videoPkg;
     private boolean visible, glFailed;
+    private int glTries;
+
+    /** Gangguan sesaat di GPU: peta 3D dibuat ulang. */
+    private final Runnable again = this::rebuild;
+    private final Runnable videoSafe = () -> Health.pipTrying(getContext(), false);
 
     /** Fix GPS bisa berhenti datang (terowongan, basement): turunkan ke 0 tanpa menunggu fix baru. */
     private final Runnable stale = new Runnable() {
@@ -137,8 +142,7 @@ final class MapCard extends FrameLayout implements Loc.Listener, Nav.Listener, C
     void rebuild() {
         mapBox.removeAllViews();
         city = null;
-        attr.setVisibility(GONE);
-        if (videoPkg != null) return;
+        h.removeCallbacks(again);
         Context c = getContext();
         String pref = Ui.mapPref(c);
         boolean flat = Ui.MAP_FLAT.equals(pref), forced = Ui.MAP_3D.equals(pref);
@@ -148,7 +152,6 @@ final class MapCard extends FrameLayout implements Loc.Listener, Nav.Listener, C
             mapBox.addView(city, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             city.setNav(Nav.active, Nav.primary, Nav.secondary);
             city.setLocation(Loc.get(c).last());
-            attr.setVisibility(VISIBLE);
         } else {
             mapBox.addView(new LiveMap(c), new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         }
@@ -156,8 +159,17 @@ final class MapCard extends FrameLayout implements Loc.Listener, Nav.Listener, C
     }
 
     @Override public void onMapFailed(String why) {
+        Trail.add(getContext(), "peta 3D gagal: " + why);
+        boolean heavy = why != null && why.startsWith("terlalu berat");
+        if (!heavy && ++glTries <= 3) {
+            mapBox.removeAllViews();
+            city = null;
+            showWait();
+            h.postDelayed(again, 1500L * glTries);
+            return;
+        }
+        // Hanya sampai aplikasi dibuka lagi: headunit yang sedang sibuk tidak boleh menghilangkan peta 3D selamanya.
         glFailed = true;
-        Health.failGl(getContext());
         rebuild();
         Toast.makeText(getContext(), "The 3D map is too heavy for this head unit, switched to the flat map", Toast.LENGTH_LONG).show();
     }
@@ -165,21 +177,31 @@ final class MapCard extends FrameLayout implements Loc.Listener, Nav.Listener, C
     /** Setelah tes diulang dari Setelan. */
     void retry() {
         glFailed = false;
+        glTries = 0;
         rebuild();
     }
 
     // --- Video ---
 
-    /** Sediakan tempat video dan lepas peta. */
+    /**
+     * Sediakan tempat video. Peta hanya disembunyikan, tidak dibongkar: membuang permukaan GPU tepat saat jendela video
+     * muncul pernah membuat aplikasi crash di headunit, dan firmware lalu membuka Zlink.
+     */
     void openVideo(String pkg) {
         if (pkg.equals(videoPkg)) return;
+        int fails = Health.pipFails(getContext());
+        if (fails > 1) return;
+        Health.pipTrying(getContext(), true);
+        h.removeCallbacks(videoSafe);
+        h.postDelayed(videoSafe, 8000);
         videoPkg = pkg;
+        mapBox.setVisibility(INVISIBLE);
         videoHint.setText("");
         video.setVisibility(VISIBLE);
-        rebuild();
         showNav();
-        showSpeed();
-        post(this::placeVideo);
+        // Pernah crash saat jendelanya dipindahkan: cukup sediakan tempatnya.
+        if (fails == 0) post(this::placeVideo);
+        else videoHint.setText("Drag the video window here.\nNo video window? Tap Map.");
     }
 
     private void placeVideo() {
@@ -199,7 +221,7 @@ final class MapCard extends FrameLayout implements Loc.Listener, Nav.Listener, C
         if (videoPkg == null) return;
         videoPkg = null;
         video.setVisibility(GONE);
-        rebuild();
+        mapBox.setVisibility(VISIBLE);
         showNav();
     }
 
@@ -223,6 +245,7 @@ final class MapCard extends FrameLayout implements Loc.Listener, Nav.Listener, C
         marker.setVisibility(map && city != null && l.last() != null
                 && (Nav.active || Ui.MAP_FLAT.equals(Ui.mapPref(getContext()))) ? VISIBLE : GONE);
         badge.setVisibility(map && Ui.showSpeed(getContext()) ? VISIBLE : GONE);
+        attr.setVisibility(map && city != null ? VISIBLE : GONE);
         wait.setVisibility(map && s != null && !Nav.active ? VISIBLE : GONE);
         if (s != null) wait.setText(s);
     }
@@ -305,6 +328,7 @@ final class MapCard extends FrameLayout implements Loc.Listener, Nav.Listener, C
         Nav.remove(this);
         CityTiles.get(getContext()).remove(this);
         h.removeCallbacks(stale);
+        h.removeCallbacks(again);
         super.onDetachedFromWindow();
     }
 

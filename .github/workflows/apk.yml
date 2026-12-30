@@ -6,7 +6,6 @@ on:
       - "NanDash Jazz/src/**"
       - "NanDash Jazz/res/**"
       - "NanDash Jazz/assets/**"
-      - "NanDash Jazz/suara/**"
       - "NanDash Jazz/AndroidManifest.xml"
       - "NanDash Jazz/build.sh"
       - ".github/workflows/apk.yml"

@@ -182,6 +182,8 @@ final class CityTiles {
         if (f.exists()) {
             try {
                 m = Mvt.read(unzip(bytes(new FileInputStream(f))));
+                // Unduhan yang ternyata kosong tidak boleh menutupi peta bawaan.
+                if (m.roads.isEmpty() && bundled.contains(f.getName())) m = null;
             } catch (IOException | RuntimeException e) {
                 // Berkas rusak: buang, nanti diunduh lagi.
                 f.delete();
@@ -215,6 +217,7 @@ final class CityTiles {
                 byte[] b = download(url().replace("{z}", "" + CityMesh.ZOOM).replace("{x}", "" + x).replace("{y}", "" + y));
                 // Pastikan bisa dibaca sebelum menimpa data lama.
                 final Mvt m = Mvt.read(unzip(b));
+                if (m.roads.isEmpty() && bundled.contains(file(x, y).getName())) throw new IOException("tile kosong");
                 save(file(x, y), b);
                 work.post(() -> mem.put(k, m));
                 ok = true;

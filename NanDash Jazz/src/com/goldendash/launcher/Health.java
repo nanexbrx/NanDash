@@ -22,7 +22,7 @@ final class Health {
     static final float GL_OK = 36, GL_FAST = 11;
 
     private static final int LIMIT = 4;
-    private static final long HEALTHY_AFTER = 12_000, STUCK = 9_000;
+    private static final long HEALTHY_AFTER = 12_000, RECOVER_AFTER = 90_000, STUCK = 9_000;
 
     static int level = FULL;
 
@@ -42,10 +42,17 @@ final class Health {
         started = true;
         final Context c = ctx.getApplicationContext();
         SharedPreferences p = prefs(c);
+        renew(c, p);
+        if (p.getBoolean("pipTry", false)) {
+            // Terakhir kali mati persis saat menyiapkan video kecil.
+            p.edit().putBoolean("pipTry", false).putInt("pipFails", p.getInt("pipFails", 0) + 1).commit();
+            Trail.add(c, "mati saat menyiapkan video, kali ke-" + p.getInt("pipFails", 0));
+        }
         int fails = p.getInt("starts", 0);
         level = levelFor(fails, p.getInt("level", FULL));
         p.edit().putInt("starts", fails >= LIMIT ? 1 : fails + 1).putInt("level", level).commit();
         if (p.getInt("gl", GL_NEW) == GL_TESTING) failGl(c);
+        Trail.add(c, "mulai, mode " + level + ", gagal beruntun " + fails + ", 3D " + glMs(c) + " ms");
 
         final Thread.UncaughtExceptionHandler old = Thread.getDefaultUncaughtExceptionHandler();
         Thread.setDefaultUncaughtExceptionHandler((t, e) -> {
@@ -59,7 +66,33 @@ final class Health {
         });
         final Handler h = new Handler(Looper.getMainLooper());
         h.postDelayed(() -> prefs(c).edit().putInt("starts", 0).apply(), HEALTHY_AFTER);
+        // Mode ringan bukan hukuman seumur hidup: setelah lama berjalan baik, mulai berikutnya mencoba satu tingkat di atasnya.
+        h.postDelayed(() -> {
+            if (level != FULL) prefs(c).edit().putInt("level", level - 1).apply();
+        }, RECOVER_AFTER);
         watch(c, h);
+    }
+
+    /** Versi baru mungkin sudah memperbaiki sebabnya: semua catatan kegagalan dihapus. */
+    private static void renew(Context c, SharedPreferences p) {
+        long v = 0;
+        try {
+            v = c.getPackageManager().getPackageInfo(c.getPackageName(), 0).lastUpdateTime;
+        } catch (android.content.pm.PackageManager.NameNotFoundException ignored) { }
+        if (v == p.getLong("installed", -1)) return;
+        SharedPreferences.Editor e = p.edit().putLong("installed", v).putInt("starts", 0).putInt("level", FULL)
+                .putInt("pipFails", 0).putBoolean("pipTry", false);
+        if (p.getFloat("glMs", 0) > 9000) e.putInt("gl", GL_NEW);
+        e.commit();
+    }
+
+    /** Dicatat sebelum dan sesudah menyiapkan video kecil, supaya crash di situ tidak berulang tiap kali Home dibuka. */
+    static void pipTrying(Context c, boolean on) {
+        prefs(c).edit().putBoolean("pipTry", on).commit();
+    }
+
+    static int pipFails(Context c) {
+        return prefs(c).getInt("pipFails", 0);
     }
 
     /**

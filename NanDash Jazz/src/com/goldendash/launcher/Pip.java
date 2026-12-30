@@ -78,6 +78,11 @@ final class Pip {
         }
     }
 
+    private static String first(String s) {
+        int n = s.indexOf('\n');
+        return n < 0 ? s : s.substring(0, n);
+    }
+
     /** Coba pindahkan jendela PIP ke {@code r} (piksel layar). */
     static void place(final Context c, final Rect r, final Result done) {
         final Handler h = new Handler(Looper.getMainLooper());
@@ -88,15 +93,18 @@ final class Pip {
         LocalAdb.run(c, "am stack list", null, (res, out) -> {
             final int[] w = res == LocalAdb.DONE ? find(out) : null;
             if (res != LocalAdb.DONE || !BLOCK.matcher(out).find()) {
+                Trail.add(c, "video kecil: adb " + res);
                 h.post(() -> done.onPip(-1, false));
             } else if (w == null) {
                 h.post(() -> done.onPip(0, false));
             } else {
                 String b = r.left + "," + r.top + "," + r.right + "," + r.bottom;
-                String cmd = (Build.VERSION.SDK_INT >= 31 ? "am task resize " : "am stack resize ") + w[0] + " " + b + "; am stack list";
+                String cmd = (Build.VERSION.SDK_INT >= 31 ? "am task resize " : "am stack resize-animated ") + w[0] + " " + b
+                        + "; sleep 1; am stack list";
                 LocalAdb.run(c, cmd, null, (res2, out2) -> {
                     int[] n = res2 == LocalAdb.DONE ? find(out2) : null;
                     final boolean ok = n != null && Math.abs(n[1] - r.left) < 24 && Math.abs(n[2] - r.top) < 24;
+                    Trail.add(c, "video kecil: jendela " + w[0] + (ok ? " pindah ke kartu" : " tidak pindah: " + first(out2)));
                     h.post(() -> done.onPip(1, ok));
                 });
             }

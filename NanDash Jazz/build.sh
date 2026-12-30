@@ -8,8 +8,8 @@ cd "$(dirname "$0")"
 
 # Paket aplikasi sengaja berbeda dari GoldenDash asli, supaya keduanya bisa terpasang bersamaan.
 PKG=${PKG:-com.goldendash.jazz}
-VERSION_NAME=${VERSION_NAME:-1.2.5}
-VERSION_CODE=${VERSION_CODE:-125}
+VERSION_NAME=${VERSION_NAME:-1.3.0}
+VERSION_CODE=${VERSION_CODE:-130}
 MODE=${1:-}
 
 SDK=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Library/Android/sdk}}
@@ -34,29 +34,21 @@ D8=$BT/d8; [ -f "$BT/d8.bat" ] && D8=$BT/d8.bat
 APKSIGNER=$BT/apksigner; [ -f "$BT/apksigner.bat" ] && APKSIGNER=$BT/apksigner.bat
 [ -f "${JAR:-}" ] || { echo "platform Android tidak ditemukan di $SDK/platforms." >&2; exit 1; }
 
-# Asisten suara: mesin sherpa-onnx (rilis GitHub k2-fsa/sherpa-onnx, berkas aar static-link: classes.jar dan jni/armeabi-v7a)
-# dan model spacewave/sherpa-onnx-streaming-zipformer2-id (Hugging Face, int8) di suara/.
-for f in classes.jar lib/armeabi-v7a/libsherpa-onnx-jni.so aset/voice/{encoder,decoder,joiner}.onnx aset/voice/tokens.txt; do
-    [ -f "suara/$f" ] || { echo "suara/$f tidak ada; lihat keterangannya di build.sh." >&2; exit 1; }
-done
-# Pemisah classpath javac di Windows titik koma
-case $(uname -s) in (MINGW*|MSYS*|CYGWIN*) SEP=';' ;; (*) SEP=: ;; esac
-
 rm -rf build
 mkdir -p build/classes build/dex build/gen
 
 "$BT/aapt2" compile --dir res -o build/res.zip
-"$BT/aapt2" link -o build/base.apk -I "$JAR" --manifest AndroidManifest.xml -A assets -A suara/aset -0 onnx \
+"$BT/aapt2" link -o build/base.apk -I "$JAR" --manifest AndroidManifest.xml -A assets \
     --rename-manifest-package "$PKG" --min-sdk-version 24 --target-sdk-version 29 --version-code "$VERSION_CODE" --version-name "$VERSION_NAME" \
     --java build/gen build/res.zip
 
-javac --release 8 -encoding UTF-8 -Xlint:-options -classpath "$JAR${SEP}suara/classes.jar" \
+javac --release 8 -encoding UTF-8 -Xlint:-options -classpath "$JAR" \
     -d build/classes $(find src build/gen -name '*.java')
 jar cf build/classes.jar -C build/classes .
-"$D8" --release --min-api 24 --lib "$JAR" --output build/dex build/classes.jar suara/classes.jar
+"$D8" --release --min-api 24 --lib "$JAR" --output build/dex build/classes.jar
 
 cp build/base.apk build/unaligned.apk
-jar uMf build/unaligned.apk -C build/dex classes.dex -C suara lib
+jar uMf build/unaligned.apk -C build/dex classes.dex
 "$BT/zipalign" -f -p 4 build/unaligned.apk build/aligned.apk
 
 # Kunci tanda tangan dibuat sekali. Cadangkan goldendash.keystore dan .keystore-pass: tanpa keduanya APK baru

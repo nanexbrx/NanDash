@@ -22,9 +22,7 @@ import android.widget.ImageView;
  * berpindah layar cukup mengganti visibilitas. Bila tampilan gagal dibuat, diganti layar darurat (lihat Health).
  */
 public final class HomeActivity extends Activity implements Sidebar.Nav {
-    static final int REQ_LOC = 1, REQ_MIC = 2;
-    /** Layar tambahan di luar bilah menu: tes asisten, dibuka dari tombol mic. */
-    static final int LAB = 3;
+    static final int REQ_LOC = 1;
     private static final float SIDE_SHIFT = 116;
 
     private static boolean shown;
@@ -36,11 +34,6 @@ public final class HomeActivity extends Activity implements Sidebar.Nav {
     private HomeScreen home;
     private AppsScreen apps;
     private SettingsScreen settings;
-    private LabScreen lab;
-    /** Tautan dari menu Bagikan yang datang sebelum layarnya siap. */
-    private String shared;
-    /** Izin mikrofon diminta oleh asisten, bukan halaman tes. */
-    private boolean micForVoice;
     private int screen = Sidebar.HOME, builtW, builtH;
     private Opening opening;
 
@@ -48,6 +41,7 @@ public final class HomeActivity extends Activity implements Sidebar.Nav {
     private final BroadcastReceiver tick = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) {
             applyTheme();
+            if (opening != null) opening.beat();
         }
     };
 
@@ -93,7 +87,6 @@ public final class HomeActivity extends Activity implements Sidebar.Nav {
         setContentView(root);
         opening = new Opening(this, root, h);
         if (!Loc.allowed(this)) askLocation();
-        if (b == null) share(getIntent());
     }
 
     @Override protected void onDestroy() {
@@ -171,17 +164,6 @@ public final class HomeActivity extends Activity implements Sidebar.Nav {
         rebuild();
     }
 
-    void listen() {
-        if (home == null) return;
-        if (screen != Sidebar.HOME) go(Sidebar.HOME);
-        home.voice.open();
-    }
-
-    void askMic() {
-        micForVoice = true;
-        requestPermissions(new String[] {Manifest.permission.RECORD_AUDIO}, REQ_MIC);
-    }
-
     void mapChanged() {
         if (home != null) home.map.rebuild();
     }
@@ -215,24 +197,8 @@ public final class HomeActivity extends Activity implements Sidebar.Nav {
         home = Ui.add(stage, new HomeScreen(this), off, 0, Ui.W, Ui.H);
         apps = Ui.add(stage, new AppsScreen(this), off, 0, Ui.W, Ui.H);
         settings = Ui.add(stage, new SettingsScreen(this), off, 0, Ui.W, Ui.H);
-        lab = Ui.add(stage, new LabScreen(this), off, 0, Ui.W, Ui.H);
         sidebar = Ui.add(stage, new Sidebar(this, this), right ? 1164 : 12, 12, 104, 696);
         go(screen);
-        openShared();
-    }
-
-    private void share(Intent i) {
-        if (i == null || !Intent.ACTION_SEND.equals(i.getAction())) return;
-        shared = i.getStringExtra(Intent.EXTRA_TEXT);
-        openShared();
-    }
-
-    private void openShared() {
-        if (shared == null || lab == null) return;
-        String s = shared;
-        shared = null;
-        go(LAB);
-        lab.add(s);
     }
 
     @Override public void go(int s) {
@@ -242,9 +208,7 @@ public final class HomeActivity extends Activity implements Sidebar.Nav {
         home.setVisibility(s == Sidebar.HOME ? View.VISIBLE : View.GONE);
         apps.setVisibility(s == Sidebar.APPS ? View.VISIBLE : View.GONE);
         settings.setVisibility(s == Sidebar.SETTINGS ? View.VISIBLE : View.GONE);
-        lab.setVisibility(s == LAB ? View.VISIBLE : View.GONE);
         if (s == Sidebar.SETTINGS) settings.refresh();
-        if (s == LAB) lab.refresh();
         sidebar.select(s);
     }
 
@@ -258,12 +222,16 @@ public final class HomeActivity extends Activity implements Sidebar.Nav {
         Loc.get(this).start();
         Media.get(this).start();
         if (settings != null) settings.refresh();
-        if (screen == LAB && lab != null) lab.refresh();
         // Beri waktu jendela PIP terbentuk setelah tombol Home ditekan.
         h.removeCallbacks(checkVideo);
         h.postDelayed(checkVideo, 900);
         h.removeCallbacks(autoTest);
         h.postDelayed(autoTest, 14_000);
+    }
+
+    @Override public void onWindowFocusChanged(boolean has) {
+        super.onWindowFocusChanged(has);
+        if (has && opening != null) opening.focus();
     }
 
     @Override protected void onPause() {
@@ -282,7 +250,6 @@ public final class HomeActivity extends Activity implements Sidebar.Nav {
         if (opening != null) opening.home();
         // Tombol HOME ditekan saat launcher sudah di depan: kembali ke layar Home.
         if (Intent.ACTION_MAIN.equals(i.getAction()) && i.hasCategory(Intent.CATEGORY_HOME)) go(Sidebar.HOME);
-        share(i);
         demo(i);
     }
 
@@ -305,13 +272,6 @@ public final class HomeActivity extends Activity implements Sidebar.Nav {
     }
 
     @Override public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
-        if (code == REQ_MIC) {
-            boolean ok = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED, voice = micForVoice;
-            micForVoice = false;
-            if (ok && voice) listen();
-            else if (ok && lab != null) lab.mic();
-            return;
-        }
         Loc.get(this).start();
         if (settings != null) settings.refresh();
     }

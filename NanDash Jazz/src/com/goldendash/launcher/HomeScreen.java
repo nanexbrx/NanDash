@@ -6,7 +6,6 @@ import android.widget.FrameLayout;
 final class HomeScreen extends FrameLayout {
     final MapCard map;
     final SliderCard volume, brightness;
-    final VoicePanel voice;
 
     HomeScreen(HomeActivity a) {
         super(a);
@@ -16,6 +15,5 @@ final class HomeScreen extends FrameLayout {
         Ui.add(this, new ShortcutsCard(a), 572, 464, 520, 244);
         volume = Ui.add(this, SliderCard.volume(a), 1104, 464, 76, 244);
         brightness = Ui.add(this, SliderCard.brightness(a), 1192, 464, 76, 244);
-        voice = Ui.add(this, new VoicePanel(a, this), 760, 12, 508, 440);
     }
 }

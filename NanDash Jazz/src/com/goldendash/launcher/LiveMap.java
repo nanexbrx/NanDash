@@ -13,9 +13,9 @@ import android.view.View;
 
 /**
  * Peta langsung di kotak navigasi: tile OpenStreetMap berpusat di posisi GPS, utara di atas, dengan penanda
- * mobil yang berputar mengikuti arah gerak. Peta cadangan bila 3D dimatikan atau GPU-nya tidak sanggup. Rute Google Maps tidak bisa ditampilkan di sini; petunjuk belokannya digambar DriveCard.
+ * mobil yang berputar mengikuti arah gerak. Peta cadangan bila 3D dimatikan atau GPU-nya tidak sanggup. Tanpa internet, jalannya digambar dari peta bawaan. Rute Google Maps tidak bisa ditampilkan di sini; petunjuk belokannya digambar DriveCard.
  */
-final class LiveMap extends View implements Loc.Listener, Tiles.Listener {
+final class LiveMap extends View implements Loc.Listener, Tiles.Listener, CityTiles.Listener {
     private static final int ZOOM = 16, TILE = 256;
     /** Posisi mobil di kotak (pecahan lebar/tinggi): selalu di tengah. */
     private static final float CAR_X = 0.5f, CAR_Y = 0.5f;
@@ -27,6 +27,7 @@ final class LiveMap extends View implements Loc.Listener, Tiles.Listener {
     private final Paint attr = new Paint(Paint.ANTI_ALIAS_FLAG), attrBg = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final int base = Ui.dark ? 0xFF1B1C1F : 0xFF9FA3A9;
     private static final int BLUE = 0xFF3F86CC;
+    private final Paint road = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF dst = new RectF();
     private final Path arrowPath = new Path();
     private double lat = Double.NaN, lon;
@@ -36,6 +37,8 @@ final class LiveMap extends View implements Loc.Listener, Tiles.Listener {
     LiveMap(Context c) {
         super(c);
         halo.setColor(0x4D5B9BD8);
+        road.setStrokeCap(Paint.Cap.ROUND);
+        road.setColor(Ui.dark ? 0xFF4A4D54 : 0xFFD0D3D8);
         ring.setColor(Ui.WHITE);
         dot.setColor(BLUE);
         arrow.setColor(Ui.WHITE);
@@ -98,7 +101,25 @@ final class LiveMap extends View implements Loc.Listener, Tiles.Listener {
             bearing = l.getBearing();
             hasBearing = true;
         }
+        CityTiles.get(getContext()).near(lat, lon, Float.NaN);
         invalidate();
+    }
+
+    @Override public void onCity(CityMesh m) {
+        invalidate();
+    }
+
+    /** Jalan dari peta bawaan, di bawah gambar peta: terlihat di tempat yang gambarnya belum ada. */
+    private void roads(Canvas c, float cx, float cy, float ts) {
+        CityMesh m = CityTiles.get(getContext()).mesh();
+        if (m == null) return;
+        // Satu tile zoom 14 selebar empat tile zoom 16.
+        float k = ts * 4 / m.scale;
+        float ox = cx + (float) (m.cx - CityMesh.tileX(lon)) * ts * 4, oy = cy + (float) (m.cy - CityMesh.tileY(lat)) * ts * 4;
+        for (RoadGraph.Edge e : m.graph.edges) {
+            road.setStrokeWidth(Math.max(Ui.pxf(2), e.width * k));
+            c.drawLine(ox + e.ax * k, oy + e.az * k, ox + e.bx * k, oy + e.bz * k, road);
+        }
     }
 
     @Override public void onTile() {
@@ -116,6 +137,7 @@ final class LiveMap extends View implements Loc.Listener, Tiles.Listener {
         float cx = w * CAR_X, cy = h * CAR_Y;
 
         c.drawColor(base);
+        roads(c, cx, cy, ts);
         Tiles tiles = Tiles.get(getContext());
         int x0 = (int) Math.floor(tx - cx / ts), x1 = (int) Math.floor(tx + (w - cx) / ts);
         int y0 = (int) Math.floor(ty - cy / ts), y1 = (int) Math.floor(ty + (h - cy) / ts);
@@ -162,11 +184,13 @@ final class LiveMap extends View implements Loc.Listener, Tiles.Listener {
         super.onAttachedToWindow();
         Loc.get(getContext()).add(this);
         Tiles.get(getContext()).add(this);
+        CityTiles.get(getContext()).add(this);
     }
 
     @Override protected void onDetachedFromWindow() {
         Loc.get(getContext()).remove(this);
         Tiles.get(getContext()).remove(this);
+        CityTiles.get(getContext()).remove(this);
         super.onDetachedFromWindow();
     }
 }

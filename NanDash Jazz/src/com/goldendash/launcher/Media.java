@@ -5,8 +5,10 @@ import android.content.Context;
 import android.graphics.Bitmap;
 import android.media.MediaMetadata;
 import android.media.session.MediaController;
+import android.media.session.MediaSession;
 import android.media.session.MediaSessionManager;
 import android.media.session.PlaybackState;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -35,6 +37,11 @@ final class Media implements MediaSessionManager.OnActiveSessionsChangedListener
     private MediaController cur;
     private boolean watching;
     private String last;
+    /** Antrean lagu; membacanya dari aplikasi lain cukup mahal, jadi hanya saat berubah. */
+    private List<MediaSession.QueueItem> queue;
+    /** Pilihan shuffle terakhir dari sini, dipakai bila pemutarnya tidak melaporkannya. */
+    private boolean shuffled;
+    private String told;
 
     private final MediaController.Callback cb = new MediaController.Callback() {
         @Override public void onPlaybackStateChanged(PlaybackState state) {
@@ -44,6 +51,15 @@ final class Media implements MediaSessionManager.OnActiveSessionsChangedListener
         }
 
         @Override public void onMetadataChanged(MediaMetadata metadata) {
+            changed();
+        }
+
+        @Override public void onQueueChanged(List<MediaSession.QueueItem> q) {
+            queue = null;
+            changed();
+        }
+
+        @Override public void onQueueTitleChanged(CharSequence title) {
             changed();
         }
 
@@ -127,6 +143,8 @@ final class Media implements MediaSessionManager.OnActiveSessionsChangedListener
         }
         if (cur != null) cur.unregisterCallback(cb);
         cur = m;
+        queue = null;
+        shuffled = false;
         if (cur != null) cur.registerCallback(cb, main);
         changed();
     }
@@ -266,17 +284,95 @@ final class Media implements MediaSessionManager.OnActiveSessionsChangedListener
         else cur.getTransportControls().play();
     }
 
-    /** Selalu dikirim: pemutar yang sedang mengalah pada asisten tampak berhenti, tapi akan lanjut sendiri. */
-    void pause() {
-        if (cur != null) cur.getTransportControls().pause();
-    }
-
     void next() {
         if (cur != null) cur.getTransportControls().skipToNext();
     }
 
     void prev() {
         if (cur != null) cur.getTransportControls().skipToPrevious();
+    }
+
+    // --- Isi playlist dan shuffle ---
+
+    /** Lagu di antrean pemutar; kosong bila aplikasinya tidak membagikannya. */
+    List<MediaSession.QueueItem> queue() {
+        if (queue == null) {
+            List<MediaSession.QueueItem> q = cur == null ? null : cur.getQueue();
+            queue = q == null ? new ArrayList<>() : q;
+            tell();
+        }
+        return queue;
+    }
+
+    String queueTitle() {
+        CharSequence t = cur == null ? null : cur.getQueueTitle();
+        return TextUtils.isEmpty(t) ? null : t.toString();
+    }
+
+    /** Letak lagu yang sedang diputar di antrean, atau -1. */
+    int queueIndex() {
+        List<MediaSession.QueueItem> q = queue();
+        PlaybackState s = cur == null ? null : cur.getPlaybackState();
+        long id = s == null ? MediaSession.QueueItem.UNKNOWN_ID : s.getActiveQueueItemId();
+        for (int i = 0; i < q.size(); i++) if (id != MediaSession.QueueItem.UNKNOWN_ID && q.get(i).getQueueId() == id) return i;
+        String t = title();
+        for (int i = 0; t != null && i < q.size(); i++) if (TextUtils.equals(t, q.get(i).getDescription().getTitle())) return i;
+        return -1;
+    }
+
+    void playQueue(long id) {
+        if (cur == null) return;
+        cur.getTransportControls().skipToQueueItem(id);
+        if (!playing()) cur.getTransportControls().play();
+    }
+
+    private PlaybackState.CustomAction shuffleAction() {
+        PlaybackState s = cur == null ? null : cur.getPlaybackState();
+        if (s != null) for (PlaybackState.CustomAction a : s.getCustomActions()) if (words(a).contains("shuffle")) return a;
+        return null;
+    }
+
+    private static String words(PlaybackState.CustomAction a) {
+        return (a.getAction() + " " + a.getName()).toLowerCase(Locale.ROOT);
+    }
+
+    /** Tombol pemutar menyebut apa yang akan dilakukannya: "matikan" berarti sekarang menyala. null = tidak disebut. */
+    static Boolean shuffleFrom(String words) {
+        if (words.contains("disable") || words.contains("off") || words.contains("stop")) return true;
+        if (words.contains("enable") || words.matches("(?s).*(turn|shuffle|start)[ _]on\\b.*|.*[ _]on[ _].*")) return false;
+        return null;
+    }
+
+    boolean shuffled() {
+        PlaybackState.CustomAction a = shuffleAction();
+        Boolean b = a == null ? null : shuffleFrom(words(a));
+        return b == null ? shuffled : b;
+    }
+
+    /** Lewat tombol milik pemutarnya; bila tidak ada, lewat perintah baku pustaka media Android (dipakai hampir semua pemutar). */
+    void toggleShuffle() {
+        if (cur == null) return;
+        boolean on = !shuffled();
+        PlaybackState.CustomAction a = shuffleAction();
+        if (a != null) {
+            cur.getTransportControls().sendCustomAction(a, a.getExtras());
+        } else {
+            Bundle b = new Bundle();
+            b.putInt("android.support.v4.media.session.action.ARGUMENT_SHUFFLE_MODE", on ? 1 : 0);
+            cur.getTransportControls().sendCustomAction("android.support.v4.media.session.action.SET_SHUFFLE_MODE", b);
+        }
+        shuffled = on;
+        changed();
+    }
+
+    /** Sekali per pemutar: apa saja yang dibagikannya, untuk mencari sebab bila daftar lagu atau shuffle tidak jalan. */
+    private void tell() {
+        if (cur == null || queue.isEmpty() || cur.getPackageName().equals(told)) return;
+        told = cur.getPackageName();
+        StringBuilder b = new StringBuilder("musik " + told + ": antrean " + queue.size() + ", tombol");
+        PlaybackState s = cur.getPlaybackState();
+        if (s != null) for (PlaybackState.CustomAction a : s.getCustomActions()) b.append(" [").append(words(a)).append("]");
+        Trail.add(ctx, b.toString());
     }
 
     /** Tombol "suka" milik aplikasi pemutar (mis. Simpan ke Lagu yang Disukai di Spotify), bila ada. */

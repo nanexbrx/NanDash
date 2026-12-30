@@ -12,7 +12,6 @@ import android.os.Handler;
 import android.os.PowerManager;
 import android.os.SystemClock;
 import android.provider.Settings;
-import android.util.Log;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
@@ -24,8 +23,12 @@ import android.widget.FrameLayout;
 final class Opening {
     /** Siaran firmware NWD saat ACC dimatikan dan dinyalakan; dipakai juga oleh aplikasi Bluetooth bawaannya. */
     private static final String SLEEP = "com.nwd.ACTION_OS_SLEEP", WAKE = "com.nwd.ACTION_OS_WAKE_UP";
-    /** Batas menunggu giliran tampil setelah booting dan setelah bangun; layar bawaan HU bisa muncul dulu. */
-    private static final long AFTER_BOOT = 30_000, AFTER_WAKE = 6000;
+    /** Batas menunggu giliran tampil: firmware sering membuka Zlink atau aplikasi terakhir dulu setelah mobil dinyalakan. */
+    private static final long WAIT = 120_000;
+    /** Kapan Home dipanggil ke depan bila masih tertutup aplikasi lain. */
+    private static final long[] CALL = {3500, 9000};
+    /** Tanpa kabar selama ini, padahal biasanya tiap menit: aplikasinya ditutup sistem selagi mobil mati. */
+    private static final long SILENT = 3 * 60_000L;
     /** Booting lebih lama dari ini berarti aplikasinya yang baru dipasang atau dibuka ulang. */
     private static final long BOOT_WITHIN = 5 * 60_000L;
     /** Tidur sungguhan minimal selama ini; layar mati selama ini sambil diam juga dianggap mobil ditinggal. */
@@ -46,9 +49,11 @@ final class Opening {
     private boolean signal, dark, booted, front, begun;
     /** Kapan intro terakhir ditunggu dan mulai: sinyal bangun yang menyusul tidak boleh memutarnya dua kali. */
     private long lastDue = -60_000, begunAt;
-    private int cuts;
+    private int cuts, calls;
+    /** Lama tidur HU saat terakhir diperiksa. */
+    private long base;
 
-    private final Runnable late = this::end;
+    private final Runnable late = this::end, call = this::call;
     /** Cadangan bila siaran layar menyala tidak pernah datang. Berhenti sendiri selama HU tidur. */
     private final Runnable check = new Runnable() {
         @Override public void run() {
@@ -81,16 +86,36 @@ final class Opening {
         f.addAction(WAKE);
         act.registerReceiver(power, f);
         int boot = Settings.Global.getInt(act.getContentResolver(), Settings.Global.BOOT_COUNT, 0);
-        if (boot != prefs.getInt("introBoot", -1)) {
+        long now = SystemClock.elapsedRealtime(), alive = prefs.getLong("introAlive", 0), before = prefs.getLong("introBase", 0);
+        base = slept();
+        if (boot != prefs.getInt("introBoot", -1) || now < alive) {
             prefs.edit().putInt("introBoot", boot).remove("introOff").apply();
-            if (SystemClock.elapsedRealtime() < BOOT_WITHIN) expect(AFTER_BOOT, true);
+            Trail.add(act, "booting " + boot + ", " + now / 1000 + " s lalu");
+            if (now < BOOT_WITHIN) expect(true);
         } else if (prefs.getLong("introOff", 0) > 0) {
             // Aplikasi sempat ditutup sistem selagi HU tidur.
             offAt = prefs.getLong("introOff", 0);
             offSlept = prefs.getLong("introSlept", 0);
             signal = prefs.getBoolean("introSignal", false);
             if (awake()) woke();
+        } else if (alive > 0 && (base - before > SLEPT || now - alive > SILENT)) {
+            // Ditutup sistem sebelum sempat mencatat layar mati.
+            Trail.add(act, "dibuka lagi setelah " + (now - alive) / 1000 + " s, tidur " + (base - before) / 1000 + " s, intro");
+            expect(false);
         }
+        beat();
+    }
+
+    /** Dipanggil tiap menit dan tiap tampil: tidur yang tidak disertai siaran apa pun tetap ketahuan dari selisih jamnya. */
+    void beat() {
+        long s = slept();
+        boolean unseen = offAt == 0 && s - base > SLEPT && awake() && SystemClock.elapsedRealtime() - lastDue > 30_000;
+        if (unseen) Trail.add(act, "bangun tanpa siaran, tidur " + (s - base) / 1000 + " s, intro");
+        base = s;
+        prefs.edit().putLong("introAlive", SystemClock.elapsedRealtime()).putLong("introBase", s).apply();
+        if (!unseen) return;
+        expect(false);
+        play();
     }
 
     void close() {
@@ -101,8 +126,15 @@ final class Opening {
 
     void resume() {
         front = true;
+        h.removeCallbacks(call);
         if (dark && awake()) woke();
+        beat();
         play();
+    }
+
+    /** Layar ini kembali menerima sentuhan: intro yang tadi tertahan layar lain mendapat giliran. */
+    void focus() {
+        if (until > 0 && intro == null) play();
     }
 
     /** Layar lain tampil (navigasi, telepon, kamera mundur): intro tidak boleh menghalangi. */
@@ -173,8 +205,10 @@ final class Opening {
         if (offAt == 0) return;
         long black = SystemClock.elapsedRealtime() - offAt, slept = slept() - offSlept;
         boolean due = signal || slept > SLEPT || black > PARKED;
-        Log.i("GoldenDash", "bangun: layar mati " + black / 1000 + " s, tidur " + slept / 1000 + " s, sinyal " + signal + (due ? ", intro" : ""));
+        Trail.add(act, "bangun: layar mati " + black / 1000 + " s, tidur " + slept / 1000 + " s, sinyal " + signal + (due ? ", intro" : "")
+                + (front ? "" : ", tertutup aplikasi lain"));
         offAt = 0;
+        base = slept();
         signal = dark = false;
         h.removeCallbacks(check);
         prefs.edit().remove("introOff").apply();
@@ -182,7 +216,7 @@ final class Opening {
             end();
             return;
         }
-        expect(AFTER_WAKE, false);
+        expect(false);
         play();
     }
 
@@ -192,16 +226,47 @@ final class Opening {
         return Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && Ui.intro(act) && Health.level == Health.FULL;
     }
 
-    private void expect(long forMs, boolean boot) {
+    private void expect(boolean boot) {
         if (!allowed()) {
+            Trail.add(act, "intro tidak boleh tampil: pilihan " + Ui.intro(act) + ", mode " + Health.level);
             end();
             return;
         }
         booted = boot;
         lastDue = SystemClock.elapsedRealtime();
         cuts = 0;
-        until = SystemClock.uptimeMillis() + forMs;
+        until = SystemClock.uptimeMillis() + WAIT;
         waitUntilLate();
+        calls = 0;
+        h.removeCallbacks(call);
+        h.postDelayed(call, CALL[0]);
+    }
+
+    /**
+     * Aplikasi lain dibuka firmware lebih dulu: Home dipanggil ke depan lewat ADB headunit. Yang di depan diperiksa dulu;
+     * kamera mundur, telepon, dan layar bawaan lain milik firmware tidak pernah ditutupi.
+     */
+    private void call() {
+        if (until == 0 || front || intro != null || !awake()) return;
+        if (Loc.get(act).speedKmh() > MOVING_KMH || !LocalAdb.debuggingOn(act)) return;
+        if (++calls < CALL.length) h.postDelayed(call, CALL[calls] - CALL[calls - 1]);
+        LocalAdb.run(act, "dumpsys activity activities | grep -m1 mResumedActivity", null, (r, out) -> h.post(() -> {
+            String top = r == LocalAdb.DONE ? resumed(out) : null;
+            boolean ok = top != null && mayCover(top) && until > 0 && !front && Loc.get(act).speedKmh() <= MOVING_KMH;
+            Trail.add(act, "intro menunggu, di depan " + (top == null ? "tidak diketahui (adb " + r + ")" : top) + (ok ? ", Home dipanggil" : ""));
+            if (ok) LocalAdb.run(act, "am start -n " + act.getPackageName() + "/" + HomeActivity.class.getName(), null, (r2, o2) -> { });
+        }));
+    }
+
+    /** "mResumedActivity: ActivityRecord{ec09b6 u0 paket/.Layar t254}" menjadi "paket"; null bila bentuknya lain. */
+    static String resumed(String s) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("ActivityRecord\\{\\S+ u\\d+ ([\\w.]+)/").matcher(s);
+        return m.find() ? m.group(1) : null;
+    }
+
+    private boolean mayCover(String pkg) {
+        return !pkg.startsWith("com.nwd.") && !pkg.startsWith("com.android.") && !pkg.contains("camera") && !pkg.contains("360")
+                && !pkg.equals(act.getPackageName()) && Apps.get(act).find(pkg) != null;
     }
 
     private void waitUntilLate() {
@@ -249,8 +314,10 @@ final class Opening {
 
             @Override public void introEnded(boolean complete, boolean started) {
                 if (intro != self[0]) return;
-                if (complete || !started) end();
-                else cutOff(true);
+                if (complete) Trail.add(act, "intro tampil");
+                if (complete) end();
+                else if (started) cutOff(true);
+                else blocked();
             }
         });
         darken();
@@ -275,6 +342,20 @@ final class Opening {
         if (front) h.postDelayed(this::play, 300);
     }
 
+    /** Tidak pernah mendapat giliran karena tertutup layar lain: Home dibuka dulu, intro menyusul saat layarnya kembali. */
+    private void blocked() {
+        Trail.add(act, "intro tertahan layar lain");
+        Intro i = intro;
+        intro = null;
+        if (i != null) root.removeView(i);
+        if (++cuts > 2 || SystemClock.uptimeMillis() > until) {
+            end();
+            return;
+        }
+        raise();
+        lateAfter(until - SystemClock.uptimeMillis());
+    }
+
     private void lateAfter(long ms) {
         h.removeCallbacks(late);
         h.postDelayed(late, ms);
@@ -283,6 +364,7 @@ final class Opening {
     private void end() {
         until = 0;
         h.removeCallbacks(late);
+        h.removeCallbacks(call);
         raise();
         Intro i = intro;
         intro = null;
