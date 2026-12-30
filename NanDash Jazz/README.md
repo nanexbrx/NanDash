@@ -70,11 +70,12 @@ hanya aktif saat home terlihat, dan progres lagu hanya diperbarui saat kartunya 
   mengatur lagu, playlist, dan volume, mengirim tujuan ke Google Maps, mengetik ke kolom teks di layar mobil, menulis
   pesan di kartu jam, serta melihat perjalanan dan letak mobil terakhir.
   - Isi nama dan sandi hotspot sekali di **Settings › Connect**, sama seperti di pengaturan hotspot Android.
+  - Hotspot bisa dinyalakan dan dimatikan dari kartu Connect. Selama menyala, headunit lepas dari Wi-Fi yang dipakainya.
   - Untuk mengetik dari HP, izinkan NanDash di pengaturan aksesibilitas Android. Kolom kata sandi selalu ditolak.
   - Di iPhone, pilih **Share › Add to Home Screen** supaya NanDash menjadi ikon sendiri.
 - **Slider Volume dan Kecerahan:** ikut berubah bila diatur dari knob, tombol setir, atau sistem. Di headunit NWD,
   volume asli diatur MCU, jadi slider meminta firmware mengubahnya setingkat demi setingkat seperti knob.
-- **Bisukan dering:** saat ada telepon Bluetooth masuk, tombol Mute mendiamkan dering mobil tanpa menolak teleponnya.
+- **Bisukan dering:** saat ada telepon Bluetooth masuk, tombol Mute mendiamkan dering mobil tanpa menolak teleponnya, dan lagu tetap jalan.
   Silent calls di Settings > Device mendiamkannya selalu. Khusus headunit NWD.
 - **Bar kaca:** menu melayang seperti kaca cair. Ketuk tujuannya, atau geser penandanya dari tujuan yang aktif.
 - **Posisi menu:** bilah menu di kiri atau kanan layar (**⚙ Pengaturan › Posisi menu**).

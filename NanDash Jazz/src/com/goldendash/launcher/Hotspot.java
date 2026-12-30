@@ -6,6 +6,13 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
+import android.net.ConnectivityManager;
+import android.net.Uri;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.ResultReceiver;
+import android.provider.Settings;
 import android.text.InputFilter;
 import android.text.InputType;
 import android.view.ViewGroup;
@@ -18,6 +25,7 @@ import java.io.FileReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.Reader;
+import java.lang.reflect.Field;
 import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.NetworkInterface;
@@ -28,7 +36,8 @@ import java.util.Set;
 
 /**
  * Wi-Fi milik headunit. Android tidak mengizinkan aplikasi membaca nama dan sandi hotspot, jadi keduanya diisi sekali
- * di Settings supaya bisa dijadikan QR. Hotspotnya sendiri dinyalakan dari pengaturan Android.
+ * di Settings supaya bisa dijadikan QR. Menyalakannya boleh, asalkan aplikasi diizinkan mengubah pengaturan.
+ * Radio headunit hanya satu: selama hotspot menyala, headunit lepas dari Wi-Fi yang sedang dipakainya.
  */
 final class Hotspot {
     private Hotspot() { }
@@ -49,6 +58,33 @@ final class Hotspot {
         // Siaran ini menempel: nilai terakhirnya langsung didapat. 13 = WIFI_AP_STATE_ENABLED.
         Intent i = c.getApplicationContext().registerReceiver(null, new IntentFilter("android.net.wifi.WIFI_AP_STATE_CHANGED"));
         return i != null && i.getIntExtra("wifi_state", 0) == 13;
+    }
+
+    /** Menyalakan atau mematikan hotspot. Bila Android menolak, halaman pengaturannya yang dibuka. */
+    static void turn(final Context c, boolean on) {
+        if (!Settings.System.canWrite(c)) {
+            Ui.start(c, new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:" + c.getPackageName())));
+            return;
+        }
+        try {
+            // ConnectivityManager.startTethering meminta kelas balikan yang tersembunyi, jadi layanannya dipanggil langsung.
+            Field f = ConnectivityManager.class.getDeclaredField("mService");
+            f.setAccessible(true);
+            Object s = f.get(c.getSystemService(Context.CONNECTIVITY_SERVICE));
+            if (on) {
+                ResultReceiver done = new ResultReceiver(new Handler(Looper.getMainLooper())) {
+                    @Override protected void onReceiveResult(int code, Bundle data) {
+                        if (code != 0) settings(c);
+                    }
+                };
+                s.getClass().getMethod("startTethering", int.class, ResultReceiver.class, boolean.class, String.class)
+                        .invoke(s, 0, done, false, c.getPackageName());
+            } else {
+                s.getClass().getMethod("stopTethering", int.class, String.class).invoke(s, 0, c.getPackageName());
+            }
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            settings(c);
+        }
     }
 
     /** Isi QR yang dikenali kamera HP. */
@@ -113,7 +149,7 @@ final class Hotspot {
         try {
             c.startActivity(i);
         } catch (RuntimeException e) {
-            Ui.start(c, new Intent(android.provider.Settings.ACTION_WIRELESS_SETTINGS));
+            Ui.start(c, new Intent(Settings.ACTION_WIRELESS_SETTINGS));
         }
     }
 

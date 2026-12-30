@@ -126,7 +126,8 @@ final class ConnectFace extends FrameLayout {
     /** Alamat headunit bisa berubah selama kartu terbuka, misalnya hotspotnya baru dinyalakan. */
     private void refresh() {
         if (kind == DONE) return;
-        String t = kind == WIFI ? Hotspot.known(act) ? Hotspot.qr(act) : "" : url();
+        // Kode Wi-Fi hanya tampil saat hotspotnya menyala; kalau mati, HP tidak akan menemukan jaringannya.
+        String t = kind == WIFI ? Hotspot.known(act) && Hotspot.on(act) ? Hotspot.qr(act) : "" : url();
         if (t.equals(text)) return;
         text = t;
         code.set(t.isEmpty() ? null : Qr.of(t));
@@ -151,12 +152,20 @@ final class ConnectFace extends FrameLayout {
         check.setVisibility(done ? VISIBLE : INVISIBLE);
         note.setVisibility(!done && !has ? VISIBLE : INVISIBLE);
         if (kind == WIFI) {
-            note.setText("Set up the car Wi-Fi");
+            boolean known = Hotspot.known(act);
+            note.setText(known ? "Turn on the car Wi-Fi" : "Set up the car Wi-Fi");
             Ui.pressable(note, 24);
-            note.setOnClickListener(v -> Hotspot.edit(act, () -> {
-                text = null;
-                refresh();
-            }));
+            note.setOnClickListener(v -> {
+                if (known) {
+                    note.setText("Turning on");
+                    Hotspot.turn(act, true);
+                } else {
+                    Hotspot.edit(act, () -> {
+                        text = null;
+                        refresh();
+                    });
+                }
+            });
         } else {
             boolean on = Connect.get(act).enabled();
             note.setText(on ? "Turn on the car hotspot" : "Turn on NanDash Connect in Settings");
@@ -166,9 +175,12 @@ final class ConnectFace extends FrameLayout {
                 else act.go(Sidebar.SETTINGS);
             });
         }
+        boolean off = has && kind == WIFI;
+        hint.setOnClickListener(off ? v -> Hotspot.turn(act, false) : null);
+        hint.setClickable(off);
         paint(wifi, kind == WIFI);
         paint(open, kind == OPEN);
-        Motion.text(hint, done ? "Phone connected" : !has ? "Tap the box" : kind == WIFI ? "Scan to join the car" : "Then scan to open");
+        Motion.text(hint, done ? "Phone connected" : !has ? "Tap the box" : kind == WIFI ? "Scan to join, tap here to turn off" : "Then scan to open");
     }
 
     private static void paint(TextView t, boolean on) {

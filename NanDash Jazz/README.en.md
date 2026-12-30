@@ -69,11 +69,12 @@ stays low. The interface is in Indonesian.
   playlist and volume, send a destination to Google Maps, type into a text field on the car screen, show a message on the
   clock card, and see the last trip and car location.
   - Enter the hotspot name and password once in **Settings › Connect**, the same as in Android's hotspot settings.
+  - The hotspot can be turned on and off from the Connect card. While it is on, the head unit leaves the Wi-Fi it was using.
   - To type from the phone, allow NanDash in Android's accessibility settings. Password fields are always refused.
   - On iPhone, choose **Share › Add to Home Screen** to give NanDash its own icon.
 - **Volume and Brightness sliders:** they follow changes from the knob, steering-wheel buttons or the system. On NWD
   headunits the real volume is set by the MCU, so the slider steps the volume up/down like the knob does.
-- **Mute the ringtone:** when a Bluetooth call comes in, a Mute button silences the car without declining the call.
+- **Mute the ringtone:** when a Bluetooth call comes in, a Mute button silences the ringtone without declining the call, and the music keeps playing.
   Silent calls in Settings > Device always silences it. NWD head units only.
 - **Glass bar:** a floating liquid-glass menu. Tap a destination, or drag the marker from the active one.
 - **Menu position:** the menu bar on the left or right of the screen (**⚙ Pengaturan › Posisi menu**).

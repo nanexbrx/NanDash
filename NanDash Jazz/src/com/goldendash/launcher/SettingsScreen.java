@@ -94,7 +94,7 @@ final class SettingsScreen extends FrameLayout {
         locBtn = button(g, 0, 160, v -> act.askLocation());
         label(g, 1, "Notification access", "Song info and turn-by-turn directions");
         notifBtn = button(g, 1, 160, v -> Ui.start(act, new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
-        label(g, 2, "Brightness control", "Brightness slider on Home");
+        label(g, 2, "Brightness control", "Brightness slider and car Wi-Fi");
         brightBtn = button(g, 2, 160, v -> Ui.start(act,
                 new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:" + act.getPackageName()))));
         label(g, 3, "Mute button for calls", "Shows over the screen while the phone rings");

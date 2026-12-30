@@ -8,8 +8,8 @@ cd "$(dirname "$0")"
 
 # Paket aplikasi sengaja berbeda dari GoldenDash asli, supaya keduanya bisa terpasang bersamaan.
 PKG=${PKG:-com.goldendash.jazz}
-VERSION_NAME=${VERSION_NAME:-1.7.1}
-VERSION_CODE=${VERSION_CODE:-171}
+VERSION_NAME=${VERSION_NAME:-1.7.2}
+VERSION_CODE=${VERSION_CODE:-172}
 MODE=${1:-}
 
 SDK=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Library/Android/sdk}}
@@ -38,7 +38,7 @@ rm -rf build
 mkdir -p build/classes build/dex build/gen
 
 "$BT/aapt2" compile --dir res -o build/res.zip
-"$BT/aapt2" link -o build/base.apk -I "$JAR" --manifest AndroidManifest.xml -A assets \
+"$BT/aapt2" link -o build/base.apk -I "$JAR" --manifest AndroidManifest.xml \
     --rename-manifest-package "$PKG" --min-sdk-version 24 --target-sdk-version 29 --version-code "$VERSION_CODE" --version-name "$VERSION_NAME" \
     --java build/gen build/res.zip
 
@@ -49,6 +49,11 @@ jar cf build/classes.jar -C build/classes .
 
 cp build/base.apk build/unaligned.apk
 jar uMf build/unaligned.apk -C build/dex classes.dex
+# Bukan lewat aapt2 -A: di Windows ia menulis subfolder dengan garis miring terbalik (assets/ip\index.html), dan Android
+# tidak menemukan berkasnya.
+jar uMf build/unaligned.apk assets
+jar tf build/unaligned.apk > build/isi.txt
+grep -qx 'assets/ip/index.html' build/isi.txt && grep -q '^assets/city/.*pbf$' build/isi.txt || { echo "Aset tidak masuk dengan benar ke APK." >&2; exit 1; }
 "$BT/zipalign" -f -p 4 build/unaligned.apk build/aligned.apk
 
 # Kunci tanda tangan dibuat sekali. Cadangkan goldendash.keystore dan .keystore-pass: tanpa keduanya APK baru
