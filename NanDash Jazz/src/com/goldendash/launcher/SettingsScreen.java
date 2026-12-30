@@ -22,7 +22,7 @@ final class SettingsScreen extends FrameLayout {
 
     private final HomeActivity act;
     private final TextView[] nav = new TextView[CATS.length];
-    private final View[] marks = new View[CATS.length];
+    private Thumb thumb;
     private final FrameLayout[] panes = new FrameLayout[CATS.length];
     private final HomeMini[] minis = new HomeMini[2];
     private final View missing;
@@ -39,6 +39,7 @@ final class SettingsScreen extends FrameLayout {
         TextView title = Ui.add(box, Ui.text(a, 40, Ui.medium, Ui.TEXT), 40, 16, 240, 84);
         title.setGravity(Gravity.CENTER_VERTICAL);
         title.setText("Settings");
+        thumb = Ui.add(box, new Thumb(a, true, Ui.round(Ui.GROUP, 22)), 16, 112, 268, 84);
         for (int i = 0; i < CATS.length; i++) {
             final int k = i;
             TextView t = nav[i] = Ui.add(box, Ui.text(a, 26, Ui.medium, Ui.TEXT2), 16, 112 + i * 88, 268, 84);
@@ -47,8 +48,6 @@ final class SettingsScreen extends FrameLayout {
             t.setText(CATS[i]);
             Ui.pressable(t, 22);
             t.setOnClickListener(v -> open(k));
-            marks[i] = Ui.add(box, new View(a), 24, 112 + i * 88 + 28, 4, 28);
-            marks[i].setBackground(Ui.round(Ui.TEXT, 2));
             panes[i] = Ui.add(box, new FrameLayout(a), 300, 16, PANE_W, 664);
         }
         missing = Ui.add(box, new View(a), 252, 112 + PERMISSIONS * 88 + 37, 10, 10);
@@ -131,15 +130,16 @@ final class SettingsScreen extends FrameLayout {
     }
 
     private void open(int i) {
+        boolean change = cat != i;
         cat = i;
+        thumb.go(Ui.pxf(i * 88));
         for (int k = 0; k < CATS.length; k++) {
             boolean on = k == i;
-            nav[k].setBackground(on ? Ui.round(Ui.GROUP, 22) : null);
             nav[k].setTextColor(on ? Ui.TEXT : Ui.TEXT2);
             nav[k].setSelected(on);
-            marks[k].setVisibility(on ? VISIBLE : GONE);
             panes[k].setVisibility(on ? VISIBLE : GONE);
         }
+        if (change) for (int k = 0; k < panes[i].getChildCount(); k++) Motion.stagger(panes[i].getChildAt(k), k * 2);
     }
 
     // --- Bagian halaman ---

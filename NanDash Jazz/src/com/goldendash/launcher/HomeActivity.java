@@ -87,6 +87,8 @@ public final class HomeActivity extends Activity implements Sidebar.Nav {
         if (cover != null && stage != null) stage.removeView(cover);
         cover = v;
         uncover = close;
+        // Lebih tinggi dari bar menu, yang punya bayangan sehingga digambar di atas view biasa.
+        if (v != null) v.setElevation(Ui.px(30));
         if (v != null && stage != null) stage.addView(v, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     }
@@ -247,11 +249,30 @@ public final class HomeActivity extends Activity implements Sidebar.Nav {
         home = Ui.add(stage, new HomeScreen(this), off, 0, Ui.W, Ui.H);
         apps = Ui.add(stage, new AppsScreen(this), off, 0, Ui.W, Ui.H);
         settings = Ui.add(stage, new SettingsScreen(this), off, 0, Ui.W, Ui.H);
-        sidebar = Ui.add(stage, new Sidebar(this, this), right ? 1164 : 12, 12, 104, 696);
+        sidebar = Ui.add(stage, new Sidebar(this, this, right ? 1164 : 12, 12), right ? 1164 : 12, 12, 104, 696);
         go(screen);
     }
 
+    /** Ikon yang ditambahkan ke pintasan terbang melengkung ke tombol Home. */
+    void fly(View from, android.graphics.Bitmap icon) {
+        if (stage == null || !Motion.on()) return;
+        int[] a = new int[2], b = new int[2], o = new int[2];
+        from.getLocationInWindow(a);
+        sidebar.homeIcon().getLocationInWindow(b);
+        stage.getLocationInWindow(o);
+        ImageView v = new ImageView(this);
+        v.setImageBitmap(icon);
+        v.setElevation(Ui.px(20));
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(from.getWidth(), from.getHeight());
+        lp.leftMargin = a[0] - o[0];
+        lp.topMargin = a[1] - o[1];
+        stage.addView(v, lp);
+        View to = sidebar.homeIcon();
+        Motion.arc(v, b[0] + to.getWidth() / 2f - a[0] - from.getWidth() / 2f, b[1] + to.getHeight() / 2f - a[1] - from.getHeight() / 2f, 0.3f);
+    }
+
     @Override public void go(int s) {
+        boolean change = s != screen;
         screen = s;
         if (stage == null) return;
         if (s != Sidebar.APPS) apps.leave();
@@ -259,6 +280,7 @@ public final class HomeActivity extends Activity implements Sidebar.Nav {
         apps.setVisibility(s == Sidebar.APPS ? View.VISIBLE : View.GONE);
         settings.setVisibility(s == Sidebar.SETTINGS ? View.VISIBLE : View.GONE);
         if (s == Sidebar.SETTINGS) settings.refresh();
+        if (s == Sidebar.APPS && change) apps.enter();
         sidebar.select(s);
     }
 

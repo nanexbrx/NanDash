@@ -40,9 +40,11 @@ final class Ui {
     static int CARD_T, CARD_B, OVER, CHIP, SLOT, CLOUD, SUN, WINDOW;
     /** Kelompok baris di dalam kartu, dan alur tempat pilihan berjajar. */
     static int GROUP, GROOVE;
+    /** Bar kaca: tujuan yang aktif dan yang tidak, sama dengan NanDash Connect. */
+    static int BAR_ON, BAR_OFF;
     /** Tepi krom kartu, dari kiri atas ke kanan bawah. */
     static int[] RIM;
-    /** Bilah menu tetap hitam di kedua tema, seperti dashboard. */
+    /** Tepi kartu lagu, yang tetap gelap di kedua tema. */
     static final int[] DOCK_RIM = {0x52F4F6F8, 0x2480868E, 0x12FFFFFF, 0x33C5CAD0};
     static int DIALOG;
 
@@ -79,6 +81,8 @@ final class Ui {
             WINDOW = 0xFF17181A;
             GROUP = 0x12FFFFFF;
             GROOVE = 0x47000000;
+            BAR_ON = 0xFFB3B6FF;
+            BAR_OFF = 0xFFD0D3D8;
             RIM = new int[] {0x52EEF1F4, 0x2480868E, 0x12FFFFFF, 0x33C5CAD0};
             DIALOG = android.R.style.Theme_DeviceDefault_Dialog_Alert;
         } else {
@@ -99,6 +103,8 @@ final class Ui {
             WINDOW = 0xFFA2A4A8;
             GROUP = 0x12141416;
             GROOVE = 0x21141416;
+            BAR_ON = 0xFF2B2A5A;
+            BAR_OFF = 0xFF2F3237;
             RIM = new int[] {0x99ECEEF0, 0x408F959D, 0x33FFFFFF, 0x668A9099};
             DIALOG = android.R.style.Theme_DeviceDefault_Light_Dialog_Alert;
         }
@@ -235,7 +241,7 @@ final class Ui {
 
     /** Kotak yang menumpang di atas peta. */
     static Drawable over(float radius) {
-        return new Panel(radius, OVER, OVER, null);
+        return dark ? new Panel(radius, 0xE0363940, 0xE01B1C1F, RIM) : new Panel(radius, 0xEBD6D8DC, 0xEBC0C3C9, RIM);
     }
 
     /** Tombol sekunder dan kolom cari. */
@@ -269,6 +275,7 @@ final class Ui {
     static void pressable(View v, float radius) {
         v.setForeground(new RippleDrawable(ColorStateList.valueOf(RIPPLE), null, round(WHITE, radius)));
         v.setClickable(true);
+        Motion.squash(v);
     }
 
     /** Potong isi view menjadi persegi bersudut bulat. */

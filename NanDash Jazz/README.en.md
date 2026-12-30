@@ -73,6 +73,7 @@ stays low. The interface is in Indonesian.
   - On iPhone, choose **Share › Add to Home Screen** to give NanDash its own icon.
 - **Volume and Brightness sliders:** they follow changes from the knob, steering-wheel buttons or the system. On NWD
   headunits the real volume is set by the MCU, so the slider steps the volume up/down like the knob does.
+- **Glass bar:** a floating liquid-glass menu. Tap a destination, or drag the marker from the active one.
 - **Menu position:** the menu bar on the left or right of the screen (**⚙ Pengaturan › Posisi menu**).
 - **All Apps:** search, All/Navigation/Media/System tabs, and a 6×2 grid you swipe page by page.
   - Long-press an icon to add it to the shortcuts, open its app info, or hide it.

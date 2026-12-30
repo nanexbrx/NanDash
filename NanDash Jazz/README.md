@@ -74,6 +74,7 @@ hanya aktif saat home terlihat, dan progres lagu hanya diperbarui saat kartunya 
   - Di iPhone, pilih **Share › Add to Home Screen** supaya NanDash menjadi ikon sendiri.
 - **Slider Volume dan Kecerahan:** ikut berubah bila diatur dari knob, tombol setir, atau sistem. Di headunit NWD,
   volume asli diatur MCU, jadi slider menaikkan/menurunkan volume selangkah demi selangkah seperti knob.
+- **Bar kaca:** menu melayang seperti kaca cair. Ketuk tujuannya, atau geser penandanya dari tujuan yang aktif.
 - **Posisi menu:** bilah menu di kiri atau kanan layar (**⚙ Pengaturan › Posisi menu**).
 - **Semua Aplikasi:** pencarian, tab Semua/Navigasi/Media/Sistem, dan grid 6×2 yang bisa digeser per halaman.
   - Tekan lama sebuah ikon untuk menambahkannya ke pintasan, membuka info aplikasi, atau menyembunyikannya.
@@ -221,7 +222,8 @@ src/com/goldendash/launcher/
 ├── HomeActivity             Activity HOME; Home / Semua Aplikasi / Pengaturan dalam satu panggung 1280×720
 ├── Ui                       satuan desain, token warna tema, panel kaca, pembuat view
 ├── SilkBackground           latar Terang/Gelap (digambar sekali ke bitmap)
-├── Sidebar                  bilah kiri
+├── Sidebar, Glass, Thumb    bar kaca dan penanda pilihannya
+├── Motion, Spring, RollText, RingCheck        gerak kecil bersama
 ├── HomeScreen               tata letak kartu home
 ├── ClockCard, WeatherIcon, Weather, Clock      jam, tanggal, cuaca
 ├── DriveCard, SpeedGauge, Nav                  speedometer dan petunjuk belokan

@@ -1,9 +1,11 @@
 package com.goldendash.launcher;
 
+import android.animation.ValueAnimator;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.graphics.Rect;
 import android.net.Uri;
 import android.provider.Settings;
 import android.text.Editable;
@@ -38,6 +40,7 @@ final class AppsScreen extends FrameLayout implements Apps.Listener, AppGrid.Hos
     private final AppGrid grid;
     private final AppGrid.Dots dots;
     private final TextView empty;
+    private ValueAnimator grow;
     private int tab;
 
     AppsScreen(Context c) {
@@ -107,7 +110,22 @@ final class AppsScreen extends FrameLayout implements Apps.Listener, AppGrid.Hos
     private void searching(boolean on) {
         box.setVisibility(on ? VISIBLE : GONE);
         tabs.setVisibility(on ? GONE : VISIBLE);
-        find.setImageResource(on ? R.drawable.ic_close : R.drawable.ic_search);
+        if (grow != null) grow.cancel();
+        box.setClipBounds(null);
+        if (on && Motion.on() && box.getWidth() > 0) {
+            // Kolomnya memanjang dari tombol cari di sebelah kanannya.
+            final int w = box.getWidth(), hh = box.getHeight();
+            grow = ValueAnimator.ofFloat(0.85f, 0);
+            grow.setDuration(320);
+            grow.setInterpolator(Motion.OUT);
+            grow.addUpdateListener(x -> {
+                float p = (float) x.getAnimatedValue();
+                box.setClipBounds(p <= 0 ? null : new Rect(Math.round(w * p), 0, w, hh));
+            });
+            box.setClipBounds(new Rect(Math.round(w * 0.85f), 0, w, hh));
+            grow.start();
+        }
+        Motion.icon(find, on ? R.drawable.ic_close : R.drawable.ic_search);
         find.setContentDescription(on ? "Close search" : "Search");
         if (on) {
             setTab(0);
@@ -118,6 +136,10 @@ final class AppsScreen extends FrameLayout implements Apps.Listener, AppGrid.Hos
             hideKeyboard();
             search.setText("");
         }
+    }
+
+    void enter() {
+        grid.enter();
     }
 
     /** Layar ditinggalkan: mulai lagi dari daftar lengkap. */
@@ -186,6 +208,8 @@ final class AppsScreen extends FrameLayout implements Apps.Listener, AppGrid.Hos
         }
         new AlertDialog.Builder(c, Ui.DIALOG).setTitle("Replace which shortcut?").setItems(slots, (d, w) -> {
             Shortcuts.set(c, w, a);
+            View from = grid.icon(a);
+            if (from != null && HomeActivity.current() != null) HomeActivity.current().fly(from, a.icon);
             Toast.makeText(c, a.label + " added to shortcuts", Toast.LENGTH_SHORT).show();
         }).setNegativeButton("Cancel", null).show();
     }

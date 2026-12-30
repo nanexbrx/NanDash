@@ -25,7 +25,7 @@ final class ConnectFace extends FrameLayout {
     private final HomeActivity act;
     private final Code code;
     private final TextView wifi, open, hint, note;
-    private final ImageView check;
+    private final RingCheck check;
     private final Handler h = new Handler(Looper.getMainLooper());
     private boolean shown;
     private int kind;
@@ -71,9 +71,7 @@ final class ConnectFace extends FrameLayout {
         int p = Ui.px(20);
         note.setPadding(p, p, p, p);
         note.setBackground(Ui.round(0x14FFFFFF, 24));
-        check = Ui.add(this, Ui.icon(a, R.drawable.ic_check, 0xFF24523A), 24, 104, 276, 276);
-        int q = Ui.px(76);
-        check.setPadding(q, q, q, q);
+        check = Ui.add(this, new RingCheck(a, 0xFF24523A), 24, 104, 276, 276);
         check.setBackground(Ui.round(0xFFE2E3E6, 24));
         check.setContentDescription("Phone connected");
         wifi = pick("Wi-Fi", 104, WIFI);
@@ -116,6 +114,7 @@ final class ConnectFace extends FrameLayout {
         kind = DONE;
         text = null;
         show();
+        check.play();
     }
 
     private void choose(int k) {
@@ -169,7 +168,7 @@ final class ConnectFace extends FrameLayout {
         }
         paint(wifi, kind == WIFI);
         paint(open, kind == OPEN);
-        hint.setText(done ? "Phone connected" : !has ? "Tap the box" : kind == WIFI ? "Scan to join the car" : "Then scan to open");
+        Motion.text(hint, done ? "Phone connected" : !has ? "Tap the box" : kind == WIFI ? "Scan to join the car" : "Then scan to open");
     }
 
     private static void paint(TextView t, boolean on) {
@@ -215,6 +214,22 @@ final class ConnectFace extends FrameLayout {
         Ui.pressable(x, 28);
         x.setOnClickListener(v -> shrink());
         act.over(big, this::shrink);
+        if (!Motion.on()) return;
+        // Tumbuh dari kode kecil di kartu.
+        int[] p1 = new int[2], p2 = new int[2];
+        code.getLocationInWindow(p1);
+        ((View) big.getParent()).getLocationInWindow(p2);
+        c.setPivotX(0);
+        c.setPivotY(0);
+        c.setTranslationX(p1[0] - p2[0] - Ui.px(96));
+        c.setTranslationY(p1[1] - p2[1] - Ui.px(80));
+        float k = code.getWidth() / (float) Ui.px(560);
+        c.setScaleX(k);
+        c.setScaleY(k);
+        c.animate().translationX(0).translationY(0).scaleX(1).scaleY(1).setDuration(380).setInterpolator(Motion.OUT);
+        big.getBackground().setAlpha(0);
+        android.animation.ObjectAnimator.ofInt(big.getBackground(), "alpha", 0, 255).setDuration(220).start();
+        for (View v : new View[] {t, s, x}) Motion.stagger(v, 4);
     }
 
     private void shrink() {

@@ -5,7 +5,7 @@ import android.view.Gravity;
 import android.widget.FrameLayout;
 import android.widget.TextView;
 
-/** Pilihan berjajar dalam satu alur gelap; hanya yang aktif berwarna perak. */
+/** Pilihan berjajar dalam satu alur gelap; penanda perak meluncur ke yang aktif. */
 final class Segments extends FrameLayout {
     static final float H = 84;
     private static final float PAD = 4;
@@ -15,10 +15,14 @@ final class Segments extends FrameLayout {
     }
 
     private final TextView[] items;
+    private final Thumb thumb;
+    private final float itemW;
 
     Segments(Context c, float itemW, String[] labels, Pick p) {
         super(c);
+        this.itemW = itemW;
         setBackground(Ui.round(Ui.GROOVE, 22));
+        thumb = Ui.add(this, new Thumb(c, false, Ui.picked(18)), PAD, PAD, itemW, H - 2 * PAD);
         items = new TextView[labels.length];
         for (int i = 0; i < labels.length; i++) {
             final int k = i;
@@ -37,9 +41,9 @@ final class Segments extends FrameLayout {
 
     void choose(int on) {
         for (int i = 0; i < items.length; i++) {
-            items[i].setBackground(i == on ? Ui.picked(18) : null);
             items[i].setTextColor(i == on ? Ui.ON_ACCENT : Ui.TEXT2);
             items[i].setSelected(i == on);
         }
+        thumb.go(Ui.pxf(on * itemW));
     }
 }

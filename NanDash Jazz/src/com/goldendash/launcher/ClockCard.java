@@ -17,7 +17,8 @@ import java.util.Date;
 
 /** Sapaan, jam besar dengan cuaca di sampingnya, lalu tanggal dan keadaan cuaca. Tanpa data cuaca, jamnya melebar. */
 final class ClockCard extends FrameLayout implements Loc.Listener {
-    private final TextView greet, time, date, temp, cond;
+    private final TextView greet, date, temp, cond;
+    private final RollText time;
     private final WeatherIcon icon;
     private boolean big;
     /** Lebar jam bila ada cuaca di sampingnya. */
@@ -34,7 +35,11 @@ final class ClockCard extends FrameLayout implements Loc.Listener {
         super(c);
         setBackground(Ui.card());
         greet = Ui.add(this, Ui.text(c, 29, Ui.medium, Ui.TEXT2), 24, 18, 390, 40);
-        time = Ui.add(this, Ui.text(c, 100, Ui.bold, Ui.TEXT), 21, 54, TIME_W, 116);
+        time = Ui.add(this, new RollText(c), 21, 54, TIME_W, 116);
+        time.setTypeface(Ui.bold);
+        time.setTextColor(Ui.TEXT);
+        time.setIncludeFontPadding(false);
+        time.setSingleLine(true);
         time.setLetterSpacing(-0.04f);
         time.setGravity(Gravity.CENTER_VERTICAL);
         icon = Ui.add(this, new WeatherIcon(c), 324, 56, 84, 66);
@@ -56,7 +61,7 @@ final class ClockCard extends FrameLayout implements Loc.Listener {
             time.setLayoutParams(Ui.at(21, 54, big ? 390 : TIME_W, 116));
         }
         String said = Connect.get(c).message();
-        greet.setText(said.isEmpty() ? Clock.greeting() + ", " + c.getString(R.string.owner) + "!" : said);
+        Motion.text(greet, said.isEmpty() ? Clock.greeting() + ", " + c.getString(R.string.owner) + "!" : said);
         Date now = new Date();
         String t = Clock.time(c, now), half = Clock.half(c, now);
         SpannableString s = new SpannableString(half.isEmpty() ? t : t + " " + half);
@@ -64,7 +69,7 @@ final class ClockCard extends FrameLayout implements Loc.Listener {
             s.setSpan(new RelativeSizeSpan(0.36f), t.length(), s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             s.setSpan(new ForegroundColorSpan(Ui.TEXT2), t.length(), s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
-        time.setText(s);
+        time.roll(s, t.length());
         String rain = has ? Weather.rainHint(c) : "";
         date.setText(Clock.date(now, !rain.isEmpty()));
         date.setLayoutParams(Ui.at(24, 190, rain.isEmpty() ? 384 : 170, 38));

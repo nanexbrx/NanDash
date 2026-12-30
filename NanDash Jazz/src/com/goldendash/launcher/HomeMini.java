@@ -43,8 +43,10 @@ final class HomeMini extends View {
         boolean right = Ui.sidebarRight(x);
         int card = Ui.CARD_T | 0xFF000000, faint = Ui.OFF;
         box(c, 0, 0, Ui.W, Ui.H, 36, Ui.WINDOW);
-        box(c, right ? 1164 : 12, 12, 104, 696, 32, 0xFF1B1C1F);
-        for (int i = 0; i < 5; i++) box(c, right ? 1194 : 42, 92 + i * 125, 44, 44, 12, i == 0 ? 0xFFFFFFFF : 0x66FFFFFF);
+        float bar = right ? 1164 : 12;
+        box(c, bar, 12, 104, 696, 44, Ui.dark ? 0xFF33353B : 0xFFC2C4C8);
+        box(c, bar + 6, 78, 92, 116, 38, Ui.dark ? 0x2EFFFFFF : 0x73FFFFFF);
+        for (int i = 0; i < 5; i++) box(c, bar + 30, 104 + i * 122, 44, 44, 12, i == 0 ? Ui.BAR_ON : faint);
         dx = right ? -116 : 0;
 
         box(c, 128, 12, 620, 440, 32, card);

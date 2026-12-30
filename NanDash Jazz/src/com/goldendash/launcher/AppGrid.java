@@ -73,6 +73,7 @@ final class AppGrid extends FrameLayout {
             int p = i / PER, r = (i % PER) / COLS, col = i % COLS;
             View v = cell(a);
             keep.put(a.key(), v);
+            Motion.still(v);
             strip.addView(v, Ui.at(p * pageDesign + LEFT + col * CELL_W, TOP + r * ROW_STEP, CELL_W, CELL_H));
         }
         cells.clear();
@@ -81,6 +82,17 @@ final class AppGrid extends FrameLayout {
         strip.animate().cancel();
         strip.setTranslationX(-page * pageWidth());
         if (pageListener != null) pageListener.onPage(page, pages);
+    }
+
+    /** Layar dibuka: ikon di halaman ini masuk berurutan. */
+    void enter() {
+        for (int i = page * PER; i < Math.min(strip.getChildCount(), (page + 1) * PER); i++) Motion.stagger(strip.getChildAt(i), i - page * PER);
+    }
+
+    /** Ikon aplikasi ini di layar, null bila tidak terlihat. */
+    View icon(Apps.App a) {
+        View v = cells.get(a.key());
+        return v == null || !v.isShown() ? null : ((FrameLayout) v).getChildAt(0);
     }
 
     private View cell(final Apps.App a) {

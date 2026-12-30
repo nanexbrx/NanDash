@@ -167,18 +167,18 @@ final class MediaCard extends FrameLayout implements Media.Listener, Lyrics.List
         boolean allowed = Media.allowed(act), has = allowed && m.has(), busy = SpotifyStart.busy();
         String t = has ? m.title() : null, r = has ? m.artist() : null;
         if (!allowed) {
-            title.setText("Allow music access");
-            artist.setText("Tap to give access");
+            Motion.text(title, "Allow music access");
+            Motion.text(artist, "Tap to give access");
         } else if (busy && !m.playing()) {
-            title.setText("Starting Spotify");
-            artist.setText("One moment");
+            Motion.text(title, "Starting Spotify");
+            Motion.text(artist, "One moment");
         } else if (!has) {
-            title.setText("Ready to play");
-            artist.setText("Continue on Spotify");
+            Motion.text(title, "Ready to play");
+            Motion.text(artist, "Continue on Spotify");
         } else {
             Apps.App app = Apps.get(act).find(m.pkg());
-            title.setText(t != null ? t : app != null ? app.label : "Playing");
-            artist.setText(r != null ? r : "");
+            Motion.text(title, t != null ? t : app != null ? app.label : "Playing");
+            Motion.text(artist, r != null ? r : "");
             // Diambil juga saat lirik disembunyikan, supaya lagu yang diputar online sudah tersimpan untuk offline.
             // Hanya Spotify: judul video atau radio hampir selalu mendapat lirik yang salah.
             if (SpotifyStart.PKG.equals(m.pkg())) Lyrics.get(act).want(t, r, m.duration());
@@ -205,7 +205,7 @@ final class MediaCard extends FrameLayout implements Media.Listener, Lyrics.List
         boolean wait = busy && !m.playing();
         spin.setVisibility(wait ? VISIBLE : GONE);
         play.setVisibility(wait ? INVISIBLE : VISIBLE);
-        play.setImageResource(has && m.playing() ? R.drawable.ic_pause : R.drawable.ic_play);
+        Motion.icon(play, has && m.playing() ? R.drawable.ic_pause : R.drawable.ic_play);
         play.setContentDescription(has && m.playing() ? "Pause" : "Play");
         SongList.paint(shuffle, has && m.shuffled());
         if (list.getVisibility() == VISIBLE) list.show(false);
