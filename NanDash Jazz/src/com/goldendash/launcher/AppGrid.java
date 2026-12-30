@@ -30,7 +30,7 @@ final class AppGrid extends FrameLayout {
     }
 
     static final int COLS = 6, ROWS = 2, PER = COLS * ROWS;
-    private static final float CELL_W = 190, CELL_H = 210, TOP = 8, ROW_STEP = 226;
+    private static final float LEFT = 30, CELL_W = 180, CELL_H = 248, TOP = 4, ROW_STEP = 260;
 
     private final float pageDesign;
     private final Host host;
@@ -73,7 +73,7 @@ final class AppGrid extends FrameLayout {
             int p = i / PER, r = (i % PER) / COLS, col = i % COLS;
             View v = cell(a);
             keep.put(a.key(), v);
-            strip.addView(v, Ui.at(p * pageDesign + col * CELL_W, TOP + r * ROW_STEP, CELL_W, CELL_H));
+            strip.addView(v, Ui.at(p * pageDesign + LEFT + col * CELL_W, TOP + r * ROW_STEP, CELL_W, CELL_H));
         }
         cells.clear();
         cells.putAll(keep);
@@ -88,10 +88,12 @@ final class AppGrid extends FrameLayout {
         if (v != null) return v;
         Context c = getContext();
         FrameLayout f = new FrameLayout(c);
-        ImageView iv = Ui.add(f, new ImageView(c), 36, 14, 118, 118);
+        ImageView iv = Ui.add(f, new ImageView(c), 26, 16, 128, 128);
         iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
         iv.setImageBitmap(a.icon);
-        TextView t = Ui.add(f, Ui.text(c, 25, Ui.medium, Ui.TEXT), 4, 146, 182, 36);
+        TextView t = Ui.add(f, Ui.text(c, 24, Ui.medium, Ui.TEXT), 6, 158, 168, 72);
+        t.setSingleLine(false);
+        t.setMaxLines(2);
         t.setGravity(Gravity.CENTER_HORIZONTAL);
         t.setText(a.label);
         Ui.pressable(f, 24);

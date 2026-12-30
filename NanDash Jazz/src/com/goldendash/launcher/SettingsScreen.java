@@ -5,21 +5,29 @@ import android.content.Intent;
 import android.net.Uri;
 import android.provider.Settings;
 import android.view.Gravity;
+import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
-/** Layar Setelan: pilihan tampilan di kiri; izin, tes perangkat, dan setelan Android di kanan. */
+/** Layar Setelan: kategori di kiri, beberapa baris besar di kanan, dan contoh Home yang langsung mengikuti pilihannya. */
 final class SettingsScreen extends FrameLayout {
-    private static final float ROW = 86, TOP = 82, BTN_H = 76;
+    private static final String[] CATS = {"Display", "Home cards", "Startup", "Permissions", "Device"};
+    private static final int PERMISSIONS = 3;
+    private static final float ROW = 96, PANE_W = 824, IN = 24;
 
-    private interface Pick {
-        void pick(int i);
-    }
+    /** Tetap di kategori yang sama saat tampilan dibangun ulang, misalnya setelah ganti tema. */
+    private static int cat;
 
     private final HomeActivity act;
-    private final TextView[] theme, map, side, speed, lyrics, clock, intro;
-    private final TextView launcherBtn, locBtn, notifBtn, brightBtn, testBtn, testInfo;
+    private final TextView[] nav = new TextView[CATS.length];
+    private final View[] marks = new View[CATS.length];
+    private final FrameLayout[] panes = new FrameLayout[CATS.length];
+    private final HomeMini[] minis = new HomeMini[2];
+    private final View missing;
+    private final Segments theme, side, clock, map;
+    private final Toggle speed, lyrics, intro, sound;
+    private final TextView homeBtn, homeInfo, locBtn, notifBtn, brightBtn, testBtn, testInfo;
     private boolean testing;
 
     SettingsScreen(HomeActivity a) {
@@ -27,97 +35,186 @@ final class SettingsScreen extends FrameLayout {
         act = a;
         FrameLayout box = Ui.add(this, new FrameLayout(a), 128, 12, 1140, 696);
         box.setBackground(Ui.card());
-        TextView title = Ui.add(box, Ui.text(a, 40, Ui.bold, Ui.TEXT), 28, 18, 400, 54);
+        TextView title = Ui.add(box, Ui.text(a, 40, Ui.medium, Ui.TEXT), 40, 16, 240, 84);
+        title.setGravity(Gravity.CENTER_VERTICAL);
         title.setText("Settings");
-        TextView ver = Ui.add(box, Ui.text(a, 18, Ui.regular, Ui.TEXT2), 728, 34, 384, 26);
-        ver.setGravity(Gravity.END);
-        ver.setText(act.version());
+        for (int i = 0; i < CATS.length; i++) {
+            final int k = i;
+            TextView t = nav[i] = Ui.add(box, Ui.text(a, 26, Ui.medium, Ui.TEXT2), 16, 112 + i * 88, 268, 84);
+            t.setPadding(Ui.px(24), 0, 0, 0);
+            t.setGravity(Gravity.CENTER_VERTICAL);
+            t.setText(CATS[i]);
+            Ui.pressable(t, 22);
+            t.setOnClickListener(v -> open(k));
+            marks[i] = Ui.add(box, new View(a), 24, 112 + i * 88 + 28, 4, 28);
+            marks[i].setBackground(Ui.round(Ui.TEXT, 2));
+            panes[i] = Ui.add(box, new FrameLayout(a), 300, 16, PANE_W, 664);
+        }
+        missing = Ui.add(box, new View(a), 252, 112 + PERMISSIONS * 88 + 37, 10, 10);
+        missing.setBackground(Ui.round(Ui.TEXT, -1));
 
-        theme = choices(box, 0, "Theme", new String[] {"Light", "Dark", "Auto"},
+        FrameLayout g = group(0, true, 3);
+        theme = segments(g, 0, "Theme", 128, new String[] {"Light", "Dark", "Auto"},
                 i -> act.changeTheme(i == 0 ? Ui.LIGHT : i == 1 ? Ui.DARK : Ui.AUTO));
-        map = choices(box, 1, "Map", new String[] {"Auto", "3D", "Flat"}, i -> {
+        side = segments(g, 1, "Menu side", 128, new String[] {"Left", "Right"}, i -> act.changeSidebar(i == 1));
+        clock = segments(g, 2, "Clock", 128, new String[] {"12-hour", "24-hour"}, i -> act.changeClock(i == 1));
+
+        g = group(1, true, 3);
+        map = segments(g, 0, "Map", 128, new String[] {"Auto", "3D", "Flat"}, i -> {
             Ui.setMapPref(a, i == 0 ? Ui.AUTO : i == 1 ? Ui.MAP_3D : Ui.MAP_FLAT);
             act.mapChanged();
             if (i == 1 && !Health.glTested(a)) test();
             refresh();
         });
-        side = choices(box, 2, "Menu side", new String[] {"Left", "Right"}, i -> act.changeSidebar(i == 1));
-        speed = choices(box, 3, "Speedometer", new String[] {"Show", "Hide"}, i -> act.changeSpeed(i == 0));
-        lyrics = choices(box, 4, "Lyrics", new String[] {"Show", "Hide"}, i -> {
-            Ui.setShowLyrics(a, i == 0);
-            refresh();
-        });
-        clock = choices(box, 5, "Clock", new String[] {"12-hour", "24-hour"}, i -> act.changeClock(i == 1));
-        intro = choices(box, 6, "Startup intro", new String[] {"On", "Silent", "Off"}, i -> {
-            Ui.setIntro(a, i < 2);
-            if (i < 2) Ui.setIntroSound(a, i == 0);
+        speed = toggle(g, 1, "Speedometer", null, on -> act.changeSpeed(on));
+        lyrics = toggle(g, 2, "Lyrics", null, on -> {
+            Ui.setShowLyrics(a, on);
             refresh();
         });
 
-        launcherBtn = action(box, 0, "Home screen", v -> {
+        g = group(2, false, 4);
+        intro = toggle(g, 0, "Startup intro", "Plays when the car turns on", on -> {
+            Ui.setIntro(a, on);
+            refresh();
+        });
+        sound = toggle(g, 1, "Intro sound", null, on -> {
+            Ui.setIntroSound(a, on);
+            refresh();
+        });
+        label(g, 2, "Preview", null);
+        style(button(g, 2, 176, v -> act.playIntro()), PLAIN, "Play intro");
+        homeInfo = label(g, 3, "Default home screen", "");
+        homeBtn = button(g, 3, 200, v -> {
             if (HomeSwitch.isDefault(act)) HomeSwitch.restore(act, this::refresh);
             else HomeSwitch.makeDefault(act, this::refresh);
         });
-        locBtn = action(box, 1, "Location (GPS)", v -> act.askLocation());
-        notifBtn = action(box, 2, "Notification access", v -> Ui.start(act, new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
-        brightBtn = action(box, 3, "Brightness control", v -> Ui.start(act,
+
+        g = group(PERMISSIONS, false, 3);
+        label(g, 0, "Location", "Map, speed and weather");
+        locBtn = button(g, 0, 160, v -> act.askLocation());
+        label(g, 1, "Notification access", "Song info and turn-by-turn directions");
+        notifBtn = button(g, 1, 160, v -> Ui.start(act, new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
+        label(g, 2, "Brightness control", "Brightness slider on Home");
+        brightBtn = button(g, 2, 160, v -> Ui.start(act,
                 new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:" + act.getPackageName()))));
-        testBtn = action(box, 4, "Device test", v -> test());
-        testInfo = Ui.add(box, Ui.text(a, 18, Ui.regular, Ui.TEXT2), 628, TOP + 4 * ROW + 60, 290, 26);
-        TextView sys = action(box, 5, "Android settings", v -> Ui.start(act, new Intent(Settings.ACTION_SETTINGS)));
-        state(sys, false, "", "Open");
-        TextView play = action(box, 6, "Intro preview", v -> act.playIntro());
-        state(play, false, "", "Play");
+
+        g = group(4, false, 3);
+        testInfo = label(g, 0, "3D map test", "");
+        testBtn = button(g, 0, 176, v -> test());
+        label(g, 1, "Android settings", "Wi-Fi, Bluetooth and sound");
+        style(button(g, 1, 176, v -> Ui.start(act, new Intent(Settings.ACTION_SETTINGS))), PLAIN, "Open");
+        label(g, 2, "Version", null);
+        TextView ver = Ui.add(g, Ui.text(a, 24, Ui.medium, Ui.TEXT2), PANE_W - IN - 360, 2 * ROW, 360, ROW);
+        ver.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
+        ver.setText(act.version());
+
+        open(cat);
         refresh();
     }
 
-    private TextView label(FrameLayout box, float x, int row, String s) {
-        TextView t = Ui.add(box, Ui.text(act, 27, Ui.medium, Ui.TEXT), x, TOP + row * ROW, 290, ROW);
+    private void open(int i) {
+        cat = i;
+        for (int k = 0; k < CATS.length; k++) {
+            boolean on = k == i;
+            nav[k].setBackground(on ? Ui.round(Ui.GROUP, 22) : null);
+            nav[k].setTextColor(on ? Ui.TEXT : Ui.TEXT2);
+            nav[k].setSelected(on);
+            marks[k].setVisibility(on ? VISIBLE : GONE);
+            panes[k].setVisibility(on ? VISIBLE : GONE);
+        }
+    }
+
+    // --- Bagian halaman ---
+
+    private FrameLayout group(int pane, boolean mini, int rows) {
+        float y = 0;
+        if (mini) {
+            FrameLayout f = Ui.add(panes[pane], new FrameLayout(act), 0, 0, PANE_W, 360);
+            f.setBackground(Ui.round(Ui.GROOVE, 24));
+            minis[pane] = Ui.add(f, new HomeMini(act), 124, 18, 576, 324);
+            y = 376;
+        }
+        FrameLayout g = Ui.add(panes[pane], new FrameLayout(act), 0, y, PANE_W, rows * ROW);
+        g.setBackground(Ui.round(Ui.GROUP, 24));
+        for (int i = 1; i < rows; i++) Ui.add(g, new View(act), IN, i * ROW, PANE_W - 2 * IN, 1).setBackgroundColor(Ui.LINE);
+        return g;
+    }
+
+    /** Nama setelan dan keterangannya; mengembalikan keterangan, null bila tidak ada. */
+    private TextView label(FrameLayout g, int row, String s, String info) {
+        TextView t = Ui.add(g, Ui.text(act, 26, Ui.medium, Ui.TEXT), IN, row * ROW + (info == null ? 0 : 16), 420, info == null ? ROW : 34);
         t.setGravity(Gravity.CENTER_VERTICAL);
         t.setText(s);
+        if (info == null) return null;
+        TextView i = Ui.add(g, Ui.text(act, 20, Ui.regular, Ui.TEXT2), IN, row * ROW + 52, 540, 28);
+        i.setText(info);
+        return i;
+    }
+
+    private Segments segments(FrameLayout g, int row, String name, float w, String[] labels, Segments.Pick p) {
+        label(g, row, name, null);
+        float all = Segments.width(w, labels.length);
+        return Ui.add(g, new Segments(act, w, labels, p), PANE_W - 12 - all, row * ROW + 6, all, Segments.H);
+    }
+
+    private interface OnToggle {
+        void set(boolean on);
+    }
+
+    /** Seluruh barisnya bisa diketuk, supaya mudah kena. */
+    private Toggle toggle(FrameLayout g, int row, String name, String info, OnToggle l) {
+        label(g, row, name, info);
+        Toggle t = Ui.add(g, new Toggle(act), 0, row * ROW, PANE_W, ROW);
+        t.setContentDescription(name);
+        t.setOnClickListener(v -> l.set(!t.on));
         return t;
     }
 
-    private TextView button(FrameLayout box, float x, int row, float w, OnClickListener click) {
-        TextView b = Ui.add(box, Ui.text(act, 24, Ui.medium, Ui.TEXT), x, TOP + row * ROW + 5, w, BTN_H);
+    private TextView button(FrameLayout g, int row, float w, OnClickListener click) {
+        TextView b = Ui.add(g, Ui.text(act, 24, Ui.medium, Ui.TEXT), PANE_W - 12 - w, row * ROW + 10, w, 76);
         b.setGravity(Gravity.CENTER);
-        b.setLetterSpacing(-0.02f);
-        Ui.pressable(b, 22);
+        Ui.pressable(b, 18);
         b.setOnClickListener(click);
         return b;
     }
 
-    private TextView[] choices(FrameLayout box, int row, String name, String[] labels, final Pick p) {
-        label(box, 28, row, name);
-        int n = labels.length;
-        float w = n > 2 ? 122 : 150, x = 594 - n * w - (n - 1) * 8;
-        TextView[] out = new TextView[n];
-        for (int i = 0; i < n; i++) {
-            final int k = i;
-            out[i] = button(box, x + i * (w + 8), row, w, v -> p.pick(k));
-            out[i].setText(labels[i]);
+    /** Perak = perlu dilakukan; biasa = boleh; polos = sudah beres, cuma keterangan. */
+    private static final int NEEDED = 0, PLAIN = 1, DONE = 2;
+
+    private static void style(TextView b, int kind, String s) {
+        b.setText(s);
+        b.setBackground(kind == NEEDED ? Ui.picked(18) : kind == PLAIN ? Ui.field(18) : null);
+        b.setTextColor(kind == NEEDED ? Ui.ON_ACCENT : kind == PLAIN ? Ui.TEXT : Ui.TEXT2);
+    }
+
+    private static void permission(TextView b, boolean ok) {
+        style(b, ok ? DONE : NEEDED, ok ? "Allowed" : "Allow");
+    }
+
+    /** Sakelar nyala/mati di ujung kanan baris. */
+    private static final class Toggle extends FrameLayout {
+        private final View track, knob;
+        boolean on;
+
+        Toggle(Context c) {
+            super(c);
+            track = Ui.add(this, new View(c), PANE_W - IN - 92, 22, 92, 52);
+            knob = Ui.add(this, new View(c), PANE_W - IN - 87, 27, 42, 42);
+            knob.setBackground(Ui.round(0xFFF4F5F6, -1));
+            Ui.pressable(this, 24);
         }
-        return out;
-    }
 
-    private TextView action(FrameLayout box, int row, String name, OnClickListener click) {
-        label(box, 628, row, name);
-        return button(box, 922, row, 194, click);
-    }
-
-    private static void state(TextView b, boolean ok, String on, String off) {
-        b.setText(ok ? on : off);
-        paint(b, ok);
-    }
-
-    private static void paint(TextView b, boolean on) {
-        b.setBackground(on ? Ui.accent(22) : Ui.field(22));
-        b.setTextColor(on ? Ui.ON_ACCENT : Ui.TEXT);
-        b.setSelected(on);
-    }
-
-    private static void choose(TextView[] b, int on) {
-        for (int i = 0; i < b.length; i++) paint(b[i], i == on);
+        void set(boolean v, boolean enabled) {
+            on = v;
+            track.setBackground(Ui.round(v ? (Ui.dark ? 0xFF8A8F97 : 0xFF4A4E55) : Ui.dark ? 0x33FFFFFF : 0x40000000, 26));
+            knob.animate().cancel();
+            if (isShown()) knob.animate().translationX(Ui.px(v ? 40 : 0)).setDuration(160).start();
+            else knob.setTranslationX(Ui.px(v ? 40 : 0));
+            setSelected(v);
+            setEnabled(enabled);
+            track.setAlpha(enabled ? 1f : 0.4f);
+            knob.setAlpha(enabled ? 1f : 0.4f);
+        }
     }
 
     /** Tes kelancaran 3D; sekaligus jalan keluar dari mode ringan. */
@@ -125,6 +222,7 @@ final class SettingsScreen extends FrameLayout {
         if (testing) return;
         testing = true;
         testBtn.setText("Testing");
+        testInfo.setText("Takes a few seconds");
         final boolean wasLite = Health.lite();
         if (wasLite) Health.reset(act);
         GlTest.run(act, (ok, ms, gpu) -> {
@@ -138,23 +236,30 @@ final class SettingsScreen extends FrameLayout {
 
     void refresh() {
         String t = Ui.themePref(act), m = Ui.mapPref(act);
-        choose(theme, Ui.LIGHT.equals(t) ? 0 : Ui.DARK.equals(t) ? 1 : 2);
-        choose(map, Ui.MAP_3D.equals(m) ? 1 : Ui.MAP_FLAT.equals(m) ? 2 : 0);
-        choose(side, Ui.sidebarRight(act) ? 1 : 0);
-        choose(speed, Ui.showSpeed(act) ? 0 : 1);
-        choose(lyrics, Ui.showLyrics(act) ? 0 : 1);
-        choose(clock, Ui.clock24(act) ? 1 : 0);
-        choose(intro, !Ui.intro(act) ? 2 : Ui.introSound(act) ? 0 : 1);
-        state(launcherBtn, HomeSwitch.isDefault(act), "Active", "Set");
-        state(locBtn, Loc.allowed(act), "Allowed", "Allow");
-        state(notifBtn, Media.allowed(act), "Allowed", "Allow");
-        state(brightBtn, Settings.System.canWrite(act), "Allowed", "Allow");
+        theme.choose(Ui.LIGHT.equals(t) ? 0 : Ui.DARK.equals(t) ? 1 : 2);
+        side.choose(Ui.sidebarRight(act) ? 1 : 0);
+        clock.choose(Ui.clock24(act) ? 1 : 0);
+        map.choose(Ui.MAP_3D.equals(m) ? 1 : Ui.MAP_FLAT.equals(m) ? 2 : 0);
+        speed.set(Ui.showSpeed(act), true);
+        lyrics.set(Ui.showLyrics(act), true);
+        intro.set(Ui.intro(act), true);
+        sound.set(Ui.introSound(act), Ui.intro(act));
+        for (HomeMini v : minis) v.invalidate();
+
+        boolean home = HomeSwitch.isDefault(act), loc = Loc.allowed(act), notif = Media.allowed(act),
+                bright = Settings.System.canWrite(act);
+        style(homeBtn, home ? PLAIN : NEEDED, home ? "Switch back" : "Set NanDash");
+        homeInfo.setText(home ? "NanDash opens first" : "Another home screen opens first now");
+        permission(locBtn, loc);
+        permission(notifBtn, notif);
+        permission(brightBtn, bright);
+        missing.setVisibility(loc && notif && bright ? GONE : VISIBLE);
         if (testing) return;
         boolean done = Health.glTested(act);
-        state(testBtn, false, "", done ? "Retest" : "Start");
+        style(testBtn, PLAIN, done ? "Test again" : "Start");
         float ms = Health.glMs(act);
         String gpu = Health.prefs(act).getString("gpu", "");
-        testInfo.setText(Health.lite() ? "Light mode is on" : !done ? "" : ms > 9000 ? "3D not supported"
-                : (gpu.isEmpty() ? "" : gpu + ", ") + Math.round(ms) + " ms");
+        testInfo.setText(Health.lite() ? "Light mode is on, the test turns it off" : !done ? "Checks how smoothly the 3D map runs"
+                : ms > 9000 ? "3D is not supported" : Math.round(ms) + " ms per frame" + (gpu.isEmpty() ? "" : " on " + gpu));
     }
 }

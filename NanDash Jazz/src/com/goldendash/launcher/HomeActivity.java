@@ -204,7 +204,7 @@ public final class HomeActivity extends Activity implements Sidebar.Nav {
     @Override public void go(int s) {
         screen = s;
         if (stage == null) return;
-        if (s != Sidebar.APPS) apps.hideKeyboard();
+        if (s != Sidebar.APPS) apps.leave();
         home.setVisibility(s == Sidebar.HOME ? View.VISIBLE : View.GONE);
         apps.setVisibility(s == Sidebar.APPS ? View.VISIBLE : View.GONE);
         settings.setVisibility(s == Sidebar.SETTINGS ? View.VISIBLE : View.GONE);

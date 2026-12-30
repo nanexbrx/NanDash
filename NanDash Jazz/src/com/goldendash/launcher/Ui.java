@@ -38,6 +38,8 @@ final class Ui {
     static int TEXT, TEXT2, TEXT3, ACCENT, ACCENT_LIGHT, ON_ACCENT, TRACK, OFF, LINE, RIPPLE;
     /** Kartu (atas/bawah), kotak di atas peta, tombol sekunder, jalur geseran, awan dan matahari, warna jendela. */
     static int CARD_T, CARD_B, OVER, CHIP, SLOT, CLOUD, SUN, WINDOW;
+    /** Kelompok baris di dalam kartu, dan alur tempat pilihan berjajar. */
+    static int GROUP, GROOVE;
     /** Tepi krom kartu, dari kiri atas ke kanan bawah. */
     static int[] RIM;
     /** Bilah menu tetap hitam di kedua tema, seperti dashboard. */
@@ -75,6 +77,8 @@ final class Ui {
             CLOUD = 0xFFCFD5DC;
             SUN = 0xFFE3BD62;
             WINDOW = 0xFF17181A;
+            GROUP = 0x12FFFFFF;
+            GROOVE = 0x47000000;
             RIM = new int[] {0x52EEF1F4, 0x2480868E, 0x12FFFFFF, 0x33C5CAD0};
             DIALOG = android.R.style.Theme_DeviceDefault_Dialog_Alert;
         } else {
@@ -93,6 +97,8 @@ final class Ui {
             CLOUD = 0xFF5D6876;
             SUN = 0xFFA86A00;
             WINDOW = 0xFFA2A4A8;
+            GROUP = 0x12141416;
+            GROOVE = 0x21141416;
             RIM = new int[] {0x99ECEEF0, 0x408F959D, 0x33FFFFFF, 0x668A9099};
             DIALOG = android.R.style.Theme_DeviceDefault_Light_Dialog_Alert;
         }
@@ -247,6 +253,11 @@ final class Ui {
     /** Tombol utama dan pilihan aktif: perak satin, teksnya {@link #ON_ACCENT}. radius < 0 = lingkaran. */
     static Drawable accent(float radius) {
         return new Panel(radius, ACCENT_LIGHT, ACCENT, null);
+    }
+
+    /** Pilihan aktif di dalam alur; di tema terang tetap lebih terang dari kartunya. */
+    static Drawable picked(float radius) {
+        return new Panel(radius, ACCENT_LIGHT, dark ? ACCENT : 0xFFD5D8DC, null);
     }
 
     private static void shape(GradientDrawable g, float radius) {

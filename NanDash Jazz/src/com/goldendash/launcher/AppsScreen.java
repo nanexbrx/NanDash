@@ -16,6 +16,7 @@ import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -28,11 +29,12 @@ import java.util.Locale;
 final class AppsScreen extends FrameLayout implements Apps.Listener, AppGrid.Host {
     private static final String[] TABS = {"All", "Navigation", "Media", "System"};
     private static final int[] TAB_CAT = {-1, Apps.NAV, Apps.MEDIA, Apps.SYSTEM};
-    private static final float TAB_W = 172;
+    private static final float TAB_W = 156;
 
     private final EditText search;
-    private final TextView[] tabs = new TextView[TABS.length];
-    private final View[] seps = new View[TABS.length - 1];
+    private final Segments tabs;
+    private final FrameLayout box;
+    private final ImageView find;
     private final AppGrid grid;
     private final AppGrid.Dots dots;
     private final TextView empty;
@@ -40,22 +42,24 @@ final class AppsScreen extends FrameLayout implements Apps.Listener, AppGrid.Hos
 
     AppsScreen(Context c) {
         super(c);
-        View box0 = Ui.add(this, new View(c), 128, 12, 1140, 696);
-        box0.setBackground(Ui.card());
-        TextView title = Ui.add(this, Ui.text(c, 40, Ui.bold, Ui.TEXT), 156, 30, 400, 60);
+        FrameLayout card = Ui.add(this, new FrameLayout(c), 128, 12, 1140, 696);
+        card.setBackground(Ui.card());
+        TextView title = Ui.add(card, Ui.text(c, 40, Ui.medium, Ui.TEXT), 40, 16, 240, 84);
+        title.setGravity(Gravity.CENTER_VERTICAL);
         title.setText("Apps");
 
-        FrameLayout box = Ui.add(this, new FrameLayout(c), 702, 24, 400, 84);
-        box.setBackground(Ui.field(24));
-        Ui.add(box, Ui.icon(c, R.drawable.ic_search, Ui.TEXT), 22, 25, 34, 34);
-        search = Ui.add(box, new EditText(c), 68, 0, 316, 84);
+        tabs = Ui.add(card, new Segments(c, TAB_W, TABS, this::setTab), 300, 16, Segments.width(TAB_W, TABS.length), Segments.H);
+        box = Ui.add(card, new FrameLayout(c), 300, 16, 632, 84);
+        box.setBackground(Ui.round(Ui.GROOVE, 22));
+        box.setVisibility(GONE);
+        search = Ui.add(box, new EditText(c), 28, 0, 576, 84);
         search.setBackground(null);
         search.setPadding(0, 0, 0, 0);
         search.setSingleLine(true);
         search.setTextSize(TypedValue.COMPLEX_UNIT_PX, Ui.pxf(25));
         search.setTypeface(Ui.regular);
         search.setTextColor(Ui.TEXT);
-        search.setHintTextColor(Ui.TEXT3);
+        search.setHintTextColor(Ui.TEXT2);
         search.setHint("Search apps");
         search.setGravity(Gravity.CENTER_VERTICAL);
         search.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
@@ -75,33 +79,12 @@ final class AppsScreen extends FrameLayout implements Apps.Listener, AppGrid.Hos
             return true;
         });
 
-        FrameLayout atur = Ui.add(this, new FrameLayout(c), 1114, 24, 142, 84);
-        atur.setBackground(Ui.field(22));
-        Ui.add(atur, Ui.icon(c, R.drawable.ic_tune, Ui.TEXT), 20, 26, 32, 32);
-        TextView aturText = Ui.add(atur, Ui.text(c, 25, Ui.medium, Ui.TEXT), 62, 0, 74, 84);
-        aturText.setGravity(Gravity.CENTER_VERTICAL);
-        aturText.setText("Sort");
-        Ui.pressable(atur, 22);
-        atur.setOnClickListener(v -> arrange());
+        find = tool(card, 944, R.drawable.ic_search, "Search", v -> searching(box.getVisibility() != VISIBLE));
+        tool(card, 1036, R.drawable.ic_tune, "Sort and hidden apps", v -> arrange());
 
-        FrameLayout bar = Ui.add(this, new FrameLayout(c), 140, 118, TAB_W * TABS.length, 84);
-        bar.setBackground(Ui.field(24));
-        for (int i = 0; i < TABS.length; i++) {
-            final int k = i;
-            TextView t = Ui.add(bar, Ui.text(c, 25, Ui.medium, Ui.TEXT2), i * TAB_W + 2, 2, TAB_W - 4, 80);
-            t.setGravity(Gravity.CENTER);
-            t.setText(TABS[i]);
-            t.setOnClickListener(v -> setTab(k));
-            tabs[i] = t;
-        }
-        for (int i = 0; i < seps.length; i++) {
-            seps[i] = Ui.add(bar, new View(c), (i + 1) * TAB_W, 26, 1.5f, 28);
-            seps[i].setBackgroundColor(Ui.LINE);
-        }
-
-        grid = Ui.add(this, new AppGrid(c, 1140, this), 128, 212, 1140, 460);
-        dots = Ui.add(this, new AppGrid.Dots(c), 128, 676, 1140, 20);
-        empty = Ui.add(this, Ui.text(c, 27, Ui.medium, Ui.TEXT2), 128, 400, 1140, 40);
+        grid = Ui.add(card, new AppGrid(c, 1140, this), 0, 120, 1140, 524);
+        dots = Ui.add(card, new AppGrid.Dots(c), 0, 656, 1140, 20);
+        empty = Ui.add(card, Ui.text(c, 26, Ui.medium, Ui.TEXT2), 0, 340, 1140, 40);
         empty.setGravity(Gravity.CENTER_HORIZONTAL);
         empty.setText("No apps found");
         grid.setOnPage(dots::set);
@@ -109,14 +92,42 @@ final class AppsScreen extends FrameLayout implements Apps.Listener, AppGrid.Hos
         setTab(0);
     }
 
+    private ImageView tool(FrameLayout card, float x, int icon, String name, OnClickListener click) {
+        ImageView v = Ui.add(card, Ui.icon(getContext(), icon, Ui.TEXT), x, 16, 84, 84);
+        int p = Ui.px(25);
+        v.setPadding(p, p, p, p);
+        v.setBackground(Ui.round(Ui.GROUP, 22));
+        v.setContentDescription(name);
+        Ui.pressable(v, 22);
+        v.setOnClickListener(click);
+        return v;
+    }
+
+    /** Kolom cari menggantikan tab, dan mencari di semua aplikasi. */
+    private void searching(boolean on) {
+        box.setVisibility(on ? VISIBLE : GONE);
+        tabs.setVisibility(on ? GONE : VISIBLE);
+        find.setImageResource(on ? R.drawable.ic_close : R.drawable.ic_search);
+        find.setContentDescription(on ? "Close search" : "Search");
+        if (on) {
+            setTab(0);
+            search.requestFocus();
+            InputMethodManager imm = (InputMethodManager) getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (imm != null) imm.showSoftInput(search, 0);
+        } else {
+            hideKeyboard();
+            search.setText("");
+        }
+    }
+
+    /** Layar ditinggalkan: mulai lagi dari daftar lengkap. */
+    void leave() {
+        if (box.getVisibility() == VISIBLE) searching(false);
+    }
+
     private void setTab(int i) {
         tab = i;
-        for (int k = 0; k < tabs.length; k++) {
-            boolean on = k == i;
-            tabs[k].setBackground(on ? Ui.accent(22) : null);
-            tabs[k].setTextColor(on ? Ui.ON_ACCENT : Ui.TEXT2);
-        }
-        for (int k = 0; k < seps.length; k++) seps[k].setVisibility(k == i || k + 1 == i ? View.INVISIBLE : View.VISIBLE);
+        tabs.choose(i);
         refilter(true);
     }
 

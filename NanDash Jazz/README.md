@@ -221,7 +221,7 @@ src/com/goldendash/launcher/
 ├── Lyrics, LrcLib           lirik: simpanan offline, LRCLIB, pembaca LRC
 ├── SliderCard               volume dan kecerahan
 ├── AppsScreen, AppGrid, Apps                   Semua Aplikasi
-├── SettingsScreen           tema dan izin
+├── SettingsScreen, HomeMini, Segments         Setelan per kategori dan contoh Home kecil
 ├── Loc                      GPS (hanya aktif saat home di depan)
 └── NotifListener            akses notifikasi: sesi media + notifikasi navigasi
 ```

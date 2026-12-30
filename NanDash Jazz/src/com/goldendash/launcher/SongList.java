@@ -54,7 +54,6 @@ final class SongList extends FrameLayout {
         empty = Ui.add(this, Ui.text(c, 26, Ui.medium, W2), 40, 150, 428, 160);
         empty.setSingleLine(false);
         empty.setGravity(Gravity.CENTER);
-        empty.setText("This player does not share its song list.");
     }
 
     /** Pilihan shuffle: aktif = lingkaran perak seperti pilihan lain di aplikasi ini. */
@@ -70,7 +69,11 @@ final class SongList extends FrameLayout {
         List<MediaSession.QueueItem> q = m.queue();
         int at = m.queueIndex();
         if (at >= 0 && at < q.size() && q.get(at).getQueueId() == picked) picked = -1;
-        paint(shuffle, m.shuffled());
+        boolean has = m.title() != null;
+        paint(shuffle, has && m.shuffled());
+        shuffle.setEnabled(has);
+        shuffle.setAlpha(has ? 1f : 0.38f);
+        empty.setText(has ? "This player does not share its song list" : "Play a song to see its playlist");
         String t = m.queueTitle();
         title.setText(t == null ? "Playlist" : t);
         count.setText(q.isEmpty() ? "" : q.size() == 1 ? "1 song" : q.size() + " songs");
