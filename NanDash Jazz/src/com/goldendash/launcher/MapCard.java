@@ -188,8 +188,12 @@ final class MapCard extends FrameLayout implements Loc.Listener, Nav.Listener, C
      * muncul pernah membuat aplikasi crash di headunit, dan firmware lalu membuka Zlink.
      */
     void openVideo(String pkg) {
-        if (pkg.equals(videoPkg)) return;
         int fails = Health.pipFails(getContext());
+        if (pkg.equals(videoPkg)) {
+            // Tiap kali tombol Home ditekan, Android membuat jendela baru di pojok layar.
+            if (fails == 0) post(this::placeVideo);
+            return;
+        }
         if (fails > 1) return;
         Health.pipTrying(getContext(), true);
         h.removeCallbacks(videoSafe);
