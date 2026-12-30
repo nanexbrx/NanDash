@@ -41,6 +41,10 @@ final class Media implements MediaSessionManager.OnActiveSessionsChangedListener
     private List<MediaSession.QueueItem> queue;
     /** Pilihan shuffle terakhir dari sini, dipakai bila pemutarnya tidak melaporkannya. */
     private boolean shuffled;
+    /** Nama tombol shuffle pemutar yang terakhir dicatat. */
+    private String shuffleWords;
+    /** Batas waktu menunggu pemutar benar-benar mematikan shuffle setelah diminta dari sini. */
+    private long offUntil;
     private String told;
 
     private final MediaController.Callback cb = new MediaController.Callback() {
@@ -150,6 +154,14 @@ final class Media implements MediaSessionManager.OnActiveSessionsChangedListener
     }
 
     private void changed() {
+        PlaybackState.CustomAction s = shuffleAction();
+        String w = s == null ? null : words(s);
+        if (w != null && !w.equals(shuffleWords)) Trail.add(ctx, "shuffle: " + (shuffleWords = w));
+        // Spotify berputar shuffle, smart shuffle, mati. Yang diminta mati, jadi smart shuffle dilewati.
+        if (w != null && w.contains("smart") && SystemClock.elapsedRealtime() < offUntil) {
+            offUntil = 0;
+            cur.getTransportControls().sendCustomAction(s, s.getExtras());
+        }
         if (isPlaying(cur)) remember(cur.getPackageName());
         for (Listener l : new ArrayList<>(listeners)) l.onMediaChanged();
     }
@@ -309,15 +321,24 @@ final class Media implements MediaSessionManager.OnActiveSessionsChangedListener
         return TextUtils.isEmpty(t) ? null : t.toString();
     }
 
-    /** Letak lagu yang sedang diputar di antrean, atau -1. */
+    /**
+     * Letak lagu yang sedang diputar di antrean, atau -1. Judul didahulukan: setelah memilih lagu, Spotify menyusun ulang
+     * antreannya tetapi masih melaporkan nomor lagu aktif yang lama.
+     */
     int queueIndex() {
         List<MediaSession.QueueItem> q = queue();
         PlaybackState s = cur == null ? null : cur.getPlaybackState();
         long id = s == null ? MediaSession.QueueItem.UNKNOWN_ID : s.getActiveQueueItemId();
-        for (int i = 0; i < q.size(); i++) if (id != MediaSession.QueueItem.UNKNOWN_ID && q.get(i).getQueueId() == id) return i;
         String t = title();
-        for (int i = 0; t != null && i < q.size(); i++) if (TextUtils.equals(t, q.get(i).getDescription().getTitle())) return i;
-        return -1;
+        int byId = -1, byTitle = -1;
+        for (int i = 0; i < q.size(); i++) {
+            boolean same = t != null && TextUtils.equals(t, q.get(i).getDescription().getTitle());
+            boolean active = id != MediaSession.QueueItem.UNKNOWN_ID && q.get(i).getQueueId() == id;
+            if (same && active) return i;
+            if (same && byTitle < 0) byTitle = i;
+            if (active) byId = i;
+        }
+        return byTitle >= 0 ? byTitle : byId;
     }
 
     void playQueue(long id) {
@@ -355,6 +376,7 @@ final class Media implements MediaSessionManager.OnActiveSessionsChangedListener
         boolean on = !shuffled();
         PlaybackState.CustomAction a = shuffleAction();
         if (a != null) {
+            offUntil = on || words(a).contains("smart") ? 0 : SystemClock.elapsedRealtime() + 4000;
             cur.getTransportControls().sendCustomAction(a, a.getExtras());
         } else {
             Bundle b = new Bundle();

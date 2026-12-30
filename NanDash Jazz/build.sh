@@ -8,8 +8,8 @@ cd "$(dirname "$0")"
 
 # Paket aplikasi sengaja berbeda dari GoldenDash asli, supaya keduanya bisa terpasang bersamaan.
 PKG=${PKG:-com.goldendash.jazz}
-VERSION_NAME=${VERSION_NAME:-1.5.0}
-VERSION_CODE=${VERSION_CODE:-150}
+VERSION_NAME=${VERSION_NAME:-1.5.1}
+VERSION_CODE=${VERSION_CODE:-151}
 MODE=${1:-}
 
 SDK=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Library/Android/sdk}}

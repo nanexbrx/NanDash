@@ -6,6 +6,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.graphics.drawable.ColorDrawable;
 import android.os.Bundle;
 import android.os.Handler;
@@ -58,12 +59,20 @@ public final class HomeActivity extends Activity implements Sidebar.Nav {
         else home.map.dropVideo();
     };
 
+    /**
+     * Perintah ADB untuk membuka Home seperti tombol Home. Dibuka dengan nama kelasnya, Android menganggapnya aplikasi
+     * biasa, dan firmware NWD menutup semua aplikasi biasa saat mobil dimatikan.
+     */
+    static final String OPEN = "am start -a android.intent.action.MAIN -c android.intent.category.HOME -p ";
+    private static int live;
+
     static boolean shown() {
         return shown;
     }
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
+        live++;
         Health.start(this);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
         Ui.theme(Ui.wantDark(this));
@@ -93,7 +102,21 @@ public final class HomeActivity extends Activity implements Sidebar.Nav {
         unregisterReceiver(tick);
         if (opening != null) opening.close();
         h.removeCallbacksAndMessages(null);
+        live--;
+        if (isFinishing()) reopen(getApplicationContext());
         super.onDestroy();
+    }
+
+    /** Launcher tidak pernah menutup dirinya: bila ditutup firmware, dibuka lagi selagi Android masih mengizinkannya. */
+    private static void reopen(final Context c) {
+        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            if (live > 0) return;
+            Intent i = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            ResolveInfo r = c.getPackageManager().resolveActivity(i, PackageManager.MATCH_DEFAULT_ONLY);
+            if (r == null || !c.getPackageName().equals(r.activityInfo.packageName)) return;
+            Trail.add(c, "layar ditutup sistem, dibuka lagi");
+            c.startActivity(i);
+        }, 1500);
     }
 
     String version() {

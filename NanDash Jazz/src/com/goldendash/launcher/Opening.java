@@ -6,6 +6,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
+import android.database.ContentObserver;
 import android.media.AudioManager;
 import android.os.Build;
 import android.os.Handler;
@@ -23,6 +24,16 @@ import android.widget.FrameLayout;
 final class Opening {
     /** Siaran firmware NWD saat ACC dimatikan dan dinyalakan; dipakai juga oleh aplikasi Bluetooth bawaannya. */
     private static final String SLEEP = "com.nwd.ACTION_OS_SLEEP", WAKE = "com.nwd.ACTION_OS_WAKE_UP";
+    /**
+     * Status mobil yang dicatat firmware NWD di setelan sistem. Di HU ini mematikan kontak tidak mengirim siaran layar
+     * mati maupun siaran tidur di atas; Android tetap menganggap layarnya menyala.
+     */
+    private static final String CAR = "mcu_state", CAR_CHANGED = "com.nwd.action.ACTION_MCU_STATE_CHANGE";
+    private static final int CAR_ON = 1, CAR_OFF = 3;
+    /** Lampu layar menyala sekitar setengah detik setelah status mobil berubah. */
+    private static final long LIT = 700;
+    /** Lebih singkat dari ini: hanya listrik yang terputus sesaat waktu starter diputar. */
+    private static final long CRANK = 8000;
     /** Batas menunggu giliran tampil: firmware sering membuka Zlink atau aplikasi terakhir dulu setelah mobil dinyalakan. */
     private static final long WAIT = 120_000;
     /** Kapan Home dipanggil ke depan bila masih tertutup aplikasi lain. */
@@ -52,6 +63,10 @@ final class Opening {
     private int cuts, calls;
     /** Lama tidur HU saat terakhir diperiksa. */
     private long base;
+    /** Status mobil terakhir; -1 bila firmware-nya tidak mencatat. */
+    private int car;
+    private final Runnable readCar = this::readCar, lit = this::lit;
+    private final ContentObserver carWatch;
 
     private final Runnable late = this::end, call = this::call;
     /** Cadangan bila siaran layar menyala tidak pernah datang. Berhenti sendiri selama HU tidur. */
@@ -68,6 +83,7 @@ final class Opening {
             String a = i.getAction();
             if (Intent.ACTION_SCREEN_OFF.equals(a)) off();
             else if (SLEEP.equals(a)) mark();
+            else if (CAR_CHANGED.equals(a)) h.postDelayed(readCar, 300);
             else if (WAKE.equals(a)) {
                 mark();
                 if (awake()) woke();
@@ -84,7 +100,15 @@ final class Opening {
         f.addAction(Intent.ACTION_SCREEN_ON);
         f.addAction(SLEEP);
         f.addAction(WAKE);
+        f.addAction(CAR_CHANGED);
         act.registerReceiver(power, f);
+        car = car();
+        carWatch = new ContentObserver(h) {
+            @Override public void onChange(boolean self) {
+                readCar();
+            }
+        };
+        act.getContentResolver().registerContentObserver(Settings.System.getUriFor(CAR), false, carWatch);
         int boot = Settings.Global.getInt(act.getContentResolver(), Settings.Global.BOOT_COUNT, 0);
         long now = SystemClock.elapsedRealtime(), alive = prefs.getLong("introAlive", 0), before = prefs.getLong("introBase", 0);
         base = slept();
@@ -120,7 +144,10 @@ final class Opening {
 
     void close() {
         act.unregisterReceiver(power);
+        act.getContentResolver().unregisterContentObserver(carWatch);
         h.removeCallbacks(check);
+        h.removeCallbacks(readCar);
+        h.removeCallbacks(lit);
         end();
     }
 
@@ -170,7 +197,42 @@ final class Opening {
     }
 
     private boolean awake() {
-        return ((PowerManager) act.getSystemService(Context.POWER_SERVICE)).isInteractive();
+        return car != CAR_OFF && ((PowerManager) act.getSystemService(Context.POWER_SERVICE)).isInteractive();
+    }
+
+    private int car() {
+        return Settings.System.getInt(act.getContentResolver(), CAR, -1);
+    }
+
+    private void readCar() {
+        int now = car(), was = car;
+        if (now == was) return;
+        car = now;
+        Trail.add(act, "mobil " + was + " ke " + now);
+        h.removeCallbacks(lit);
+        if (now == CAR_OFF) {
+            mark();
+            // Gelap sejak sekarang supaya Home tidak berkedip dulu saat lampu layar menyala.
+            if (offAt != 0 && until == 0 && intro == null && allowed()) {
+                darken();
+                lateAfter(5 * 60_000L);
+            }
+        } else if (now == CAR_ON && was == CAR_OFF) {
+            h.postDelayed(lit, LIT);
+        }
+    }
+
+    private void lit() {
+        if (car == CAR_OFF) return;
+        if (offAt != 0 && SystemClock.elapsedRealtime() - offAt < CRANK) {
+            offAt = 0;
+            signal = dark = false;
+            prefs.edit().remove("introOff").apply();
+            end();
+            return;
+        }
+        woke();
+        if (until == 0 && intro == null) raise();
     }
 
     private void off() {
@@ -254,7 +316,7 @@ final class Opening {
             String top = r == LocalAdb.DONE ? resumed(out) : null;
             boolean ok = top != null && mayCover(top) && until > 0 && !front && Loc.get(act).speedKmh() <= MOVING_KMH;
             Trail.add(act, "intro menunggu, di depan " + (top == null ? "tidak diketahui (adb " + r + ")" : top) + (ok ? ", Home dipanggil" : ""));
-            if (ok) LocalAdb.run(act, "am start -n " + act.getPackageName() + "/" + HomeActivity.class.getName(), null, (r2, o2) -> { });
+            if (ok) LocalAdb.run(act, HomeActivity.OPEN + act.getPackageName(), null, (r2, o2) -> { });
         }));
     }
 

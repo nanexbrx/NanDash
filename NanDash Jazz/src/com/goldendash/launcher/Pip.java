@@ -98,7 +98,8 @@ final class Pip {
             } else if (w == null) {
                 h.post(() -> done.onPip(0, false));
             } else {
-                String b = r.left + "," + r.top + "," + r.right + "," + r.bottom;
+                // Dipisah spasi: bantuan "am" menulis koma, tetapi Android membaca empat angka terpisah.
+                String b = r.left + " " + r.top + " " + r.right + " " + r.bottom;
                 String cmd = (Build.VERSION.SDK_INT >= 31 ? "am task resize " : "am stack resize-animated ") + w[0] + " " + b
                         + "; sleep 1; am stack list";
                 LocalAdb.run(c, cmd, null, (res2, out2) -> {
@@ -108,6 +109,15 @@ final class Pip {
                     h.post(() -> done.onPip(1, ok));
                 });
             }
+        });
+    }
+
+    /** Tutup jendela PIP; aplikasinya tetap terbuka di belakang. Tanpa ADB jendelanya hanya bisa ditutup dengan jari. */
+    static void close(final Context c) {
+        if (!LocalAdb.debuggingOn(c)) return;
+        LocalAdb.run(c, "am stack list", null, (res, out) -> {
+            int[] w = res == LocalAdb.DONE ? find(out) : null;
+            if (w != null) LocalAdb.run(c, "am stack remove " + w[0], null, (r, o) -> Trail.add(c, "video kecil: ditutup"));
         });
     }
 }

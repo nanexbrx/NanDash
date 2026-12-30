@@ -228,6 +228,7 @@ final class MapCard extends FrameLayout implements Loc.Listener, Nav.Listener, C
     private void closeVideo() {
         MediaController m = videoPkg == null ? null : Media.get(getContext()).session(videoPkg);
         if (m != null) m.getTransportControls().pause();
+        Pip.close(getContext());
         dropVideo();
     }
 
@@ -261,6 +262,11 @@ final class MapCard extends FrameLayout implements Loc.Listener, Nav.Listener, C
         place.setVisibility(place.getText().length() == 0 ? GONE : VISIBLE);
         vTop.setText(Nav.active ? Nav.primary : "km/h");
         vPlace.setText(Nav.active && Nav.secondary != null ? Nav.secondary : p);
+        // Keterangannya menempel ke angka, dan sejajar tengah bila hanya satu baris.
+        float x = Math.min(0, vSpeed.getPaint().measureText(v) - Ui.px(144 - 20 - 14));
+        vTop.setTranslationX(x);
+        vPlace.setTranslationX(x);
+        vTop.setTranslationY(vPlace.getText().length() == 0 ? Ui.px(20) : 0);
     }
 
     private void showNav() {
