@@ -73,7 +73,9 @@ hanya aktif saat home terlihat, dan progres lagu hanya diperbarui saat kartunya 
   - Untuk mengetik dari HP, izinkan NanDash di pengaturan aksesibilitas Android. Kolom kata sandi selalu ditolak.
   - Di iPhone, pilih **Share › Add to Home Screen** supaya NanDash menjadi ikon sendiri.
 - **Slider Volume dan Kecerahan:** ikut berubah bila diatur dari knob, tombol setir, atau sistem. Di headunit NWD,
-  volume asli diatur MCU, jadi slider menaikkan/menurunkan volume selangkah demi selangkah seperti knob.
+  volume asli diatur MCU, jadi slider meminta firmware mengubahnya setingkat demi setingkat seperti knob.
+- **Bisukan dering:** saat ada telepon Bluetooth masuk, tombol Mute mendiamkan dering mobil tanpa menolak teleponnya.
+  Silent calls di Settings > Device mendiamkannya selalu. Khusus headunit NWD.
 - **Bar kaca:** menu melayang seperti kaca cair. Ketuk tujuannya, atau geser penandanya dari tujuan yang aktif.
 - **Posisi menu:** bilah menu di kiri atau kanan layar (**⚙ Pengaturan › Posisi menu**).
 - **Semua Aplikasi:** pencarian, tab Semua/Navigasi/Media/Sistem, dan grid 6×2 yang bisa digeser per halaman.

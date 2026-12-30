@@ -8,8 +8,8 @@ cd "$(dirname "$0")"
 
 # Paket aplikasi sengaja berbeda dari GoldenDash asli, supaya keduanya bisa terpasang bersamaan.
 PKG=${PKG:-com.goldendash.jazz}
-VERSION_NAME=${VERSION_NAME:-1.7.0}
-VERSION_CODE=${VERSION_CODE:-170}
+VERSION_NAME=${VERSION_NAME:-1.7.1}
+VERSION_CODE=${VERSION_CODE:-171}
 MODE=${1:-}
 
 SDK=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Library/Android/sdk}}
@@ -78,6 +78,7 @@ if [ "$MODE" = "install" ]; then
     run pm grant $PKG android.permission.ACCESS_FINE_LOCATION
     run pm grant $PKG android.permission.ACCESS_COARSE_LOCATION
     run appops set $PKG WRITE_SETTINGS allow
+    run appops set $PKG SYSTEM_ALERT_WINDOW allow
     run cmd notification allow_listener $PKG/com.goldendash.launcher.NotifListener
     # AOT sekarang: dexopt latar menunggu perangkat diam + dicas, headunit hampir tidak pernah begitu
     run cmd package compile -m speed -f $PKG

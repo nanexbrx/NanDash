@@ -212,7 +212,8 @@ final class Connect implements WebServer.Host, Media.Listener, Nav.Listener, Loc
         b.append(",\"q\":").append(q.isEmpty() ? 0 : Math.abs(id % 1_000_000_007L) + 1).append(",\"song\":")
                 .append(at < 0 ? -1 : q.get(at).getQueueId());
         float v = SliderCard.volumeNow(ctx);
-        if (v > 0.01f) muted = -1;
+        // Saat dibisukan volumenya masih turun bertahap; jangan dikira dinaikkan lagi dari knob.
+        if (v > 0.01f && !SliderCard.turning()) muted = -1;
         b.append(String.format(Locale.US, ",\"vol\":%.3f,\"mute\":%b", muted >= 0 ? muted : v, muted >= 0));
         b.append(",\"nav\":").append(Nav.active ? WebServer.quote(Nav.primary + (Nav.secondary == null ? "" : ", " + Nav.secondary)) : "null");
         b.append(",\"msg\":").append(WebServer.quote(message()));
@@ -332,6 +333,7 @@ final class Connect implements WebServer.Host, Media.Listener, Nav.Listener, Loc
     private String volume(float v) {
         HomeActivity a = HomeActivity.current();
         if (a == null || !(v >= 0 && v <= 1)) return "The volume cannot be changed right now";
+        if (SliderCard.inCall(ctx)) return "The volume cannot be changed during a call";
         a.volume(v);
         muted = -1;
         changed();

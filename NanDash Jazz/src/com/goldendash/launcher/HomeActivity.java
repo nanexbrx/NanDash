@@ -122,6 +122,7 @@ public final class HomeActivity extends Activity implements Sidebar.Nav {
         if (!Loc.allowed(this)) askLocation();
         // Setelah intro, supaya tidak ikut berebut saat mobil baru menyala.
         h.postDelayed(() -> Connect.get(this).start(), 6000);
+        CallMute.start(this);
     }
 
     @Override protected void onDestroy() {

@@ -27,8 +27,8 @@ final class SettingsScreen extends FrameLayout {
     private final HomeMini[] minis = new HomeMini[2];
     private final View missing;
     private final Segments theme, side, clock, map;
-    private final Toggle speed, lyrics, intro, sound, connect;
-    private final TextView wifiInfo, wifiBtn, typeBtn, phoneInfo, phoneBtn, homeBtn, homeInfo, locBtn, notifBtn, brightBtn, testBtn, testInfo;
+    private final Toggle speed, lyrics, intro, sound, connect, silent;
+    private final TextView wifiInfo, wifiBtn, typeBtn, phoneInfo, phoneBtn, homeBtn, homeInfo, locBtn, notifBtn, brightBtn, callBtn, testBtn, testInfo;
     private boolean testing;
 
     SettingsScreen(HomeActivity a) {
@@ -89,7 +89,7 @@ final class SettingsScreen extends FrameLayout {
             else HomeSwitch.makeDefault(act, this::refresh);
         });
 
-        g = group(PERMISSIONS, false, 3);
+        g = group(PERMISSIONS, false, 4);
         label(g, 0, "Location", "Map, speed and weather");
         locBtn = button(g, 0, 160, v -> act.askLocation());
         label(g, 1, "Notification access", "Song info and turn-by-turn directions");
@@ -97,6 +97,9 @@ final class SettingsScreen extends FrameLayout {
         label(g, 2, "Brightness control", "Brightness slider on Home");
         brightBtn = button(g, 2, 160, v -> Ui.start(act,
                 new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:" + act.getPackageName()))));
+        label(g, 3, "Mute button for calls", "Shows over the screen while the phone rings");
+        callBtn = button(g, 3, 160, v -> Ui.start(act,
+                new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + act.getPackageName()))));
 
         g = group(4, false, 4);
         connect = toggle(g, 0, "NanDash Connect", "Phones you pair can control this screen", on -> {
@@ -115,13 +118,17 @@ final class SettingsScreen extends FrameLayout {
                     postDelayed(this::refresh, 300);
                 }).setNegativeButton("Cancel", null).show());
 
-        g = group(5, false, 3);
+        g = group(5, false, 4);
         testInfo = label(g, 0, "3D map test", "");
         testBtn = button(g, 0, 176, v -> test());
         label(g, 1, "Android settings", "Wi-Fi, Bluetooth and sound");
         style(button(g, 1, 176, v -> Ui.start(act, new Intent(Settings.ACTION_SETTINGS))), PLAIN, "Open");
-        label(g, 2, "Version", null);
-        TextView ver = Ui.add(g, Ui.text(a, 24, Ui.medium, Ui.TEXT2), PANE_W - IN - 360, 2 * ROW, 360, ROW);
+        silent = toggle(g, 2, "Silent calls", "The car does not ring, calls still show on screen", on -> {
+            CallMute.setAlways(a, on);
+            refresh();
+        });
+        label(g, 3, "Version", null);
+        TextView ver = Ui.add(g, Ui.text(a, 24, Ui.medium, Ui.TEXT2), PANE_W - IN - 360, 3 * ROW, 360, ROW);
         ver.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
         ver.setText(act.version());
 
@@ -271,6 +278,8 @@ final class SettingsScreen extends FrameLayout {
         permission(locBtn, loc);
         permission(notifBtn, notif);
         permission(brightBtn, bright);
+        permission(callBtn, Settings.canDrawOverlays(act));
+        silent.set(CallMute.always(act), true);
         missing.setVisibility(loc && notif && bright ? GONE : VISIBLE);
         boolean con = Connect.get(act).enabled();
         connect.set(con, true);
